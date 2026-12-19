@@ -12,6 +12,8 @@ Al 3D-beregning sker i browseren på den enhed, du bruger. Home Assistant viser 
 - **Inspicér**: snitvisning, målebånd, størrelse, volumen og vægt (PLA, PETG, aluminium).
 - **Projekter** gemmes i Home Assistant og følger dig mellem PC og telefon. Eksport til **STL** til 3D-print og import/eksport af projektfiler (.json).
 
+- **🔗 Del**: link og QR-kode til at åbne appen på telefon, tablet og PC (med vejledning til at lægge den på hjemmeskærmen), link direkte til et projekt, og send STL- eller projektfil.
+
 Projekterne ligger i `/config/formvaerk/projekter/`.
 
 ## Installation

@@ -174,6 +174,26 @@ class ProjektView(HomeAssistantView):
         return self.json({"ok": True})
 
 
+class LinkView(HomeAssistantView):
+    """Home Assistants adresse udefra (egen ekstern adresse eller Nabu Casa), til del-linket."""
+
+    url = "/api/formvaerk/link"
+    name = "api:formvaerk:link"
+    requires_auth = True
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+
+    async def get(self, request: web.Request) -> web.Response:
+        from homeassistant.helpers.network import NoURLAvailableError, get_url
+
+        try:
+            base = get_url(self.hass, allow_internal=False, allow_ip=False)
+        except NoURLAvailableError:
+            base = None
+        return self.json({"url": base})
+
+
 class AppRedirectView(HomeAssistantView):
     """Kort adresse: /formvaerk-start → appen."""
 
@@ -182,6 +202,9 @@ class AppRedirectView(HomeAssistantView):
     requires_auth = False
 
     async def get(self, request: web.Request) -> web.Response:
+        pid = request.query.get("p", "")
+        if pid and _ID_RE.match(pid):
+            raise web.HTTPFound(f"{APP_URL}/index.html#p-{pid}")
         raise web.HTTPFound(f"{APP_URL}/index.html")
 
 
@@ -194,7 +217,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not data.get("http_registered"):
         # HTTP-ruter kan ikke fjernes igen, så de registreres kun én gang pr. opstart.
         await hass.http.async_register_static_paths([StaticPathConfig(APP_URL, str(WWW), False)])
-        for view in (MigView(), ListeView(hass, store), ProjektView(hass, store), AppRedirectView()):
+        for view in (MigView(), ListeView(hass, store), ProjektView(hass, store), LinkView(hass), AppRedirectView()):
             hass.http.register_view(view)
         data["http_registered"] = True
 

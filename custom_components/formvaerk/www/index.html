@@ -83,6 +83,7 @@ button{cursor:pointer}
     <button class="tb" data-act="open" data-ic="open" title="Importér projektfil (.json)">Importér</button>
     <button class="tb" data-act="save" data-ic="save" title="Hent projektet som fil (.json)">Eksportér</button>
     <button class="tb" data-act="stl" data-ic="stl" title="Eksportér STL til 3D-print">STL</button>
+    <button class="tb" data-act="share" data-ic="share" title="Del appen og projektet, og åbn på dine andre enheder">Del</button>
   </div><span>FIL</span></div>
 </header>
 
@@ -234,6 +235,19 @@ aside{background:var(--panel);overflow:auto;min-height:0}
 .pjc .ac{display:flex;gap:4px;padding:0 10px 10px;flex-wrap:wrap}
 .pjc .ac .btn{padding:4px 8px;font-size:12px}
 .pjmsg{grid-column:1/-1;color:var(--mute);padding:20px;text-align:center}
+#sh{position:fixed;inset:0;background:#0008;display:none;z-index:25;padding:14px}
+#sh.on{display:grid}
+.shw{background:var(--panel);border-radius:10px;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden;max-width:900px;width:100%;margin:auto;max-height:100%;box-shadow:0 10px 40px #0006}
+.shb{overflow:auto;padding:6px 18px 18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:10px 28px}
+.shb h3{font-size:15px;margin:14px 0 8px}
+.shrow{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
+.qr{width:150px;height:150px;background:#fff;border-radius:8px;padding:8px;flex:none}
+.qr svg{width:100%;height:100%;display:block}
+.shl{flex:1;min-width:180px}
+.lnk{font-size:13.5px;word-break:break-all;user-select:all;-webkit-user-select:all;background:var(--field);border:1px solid var(--line);border-radius:5px;padding:6px 8px}
+.dev{display:grid;gap:8px;margin-top:14px}
+.dev>div{display:grid;gap:1px;font-size:13.5px;border-left:3px solid var(--acc);padding-left:9px}
+.dev span{color:var(--mute)}
 #dlg{position:fixed;inset:0;background:#0007;display:none;place-items:center;z-index:30}
 #dlg.on{display:grid}
 #dlg>div{background:var(--panel);border-radius:9px;padding:18px;max-width:380px;box-shadow:0 10px 40px #0006}
@@ -267,6 +281,36 @@ aside{background:var(--panel);overflow:auto;min-height:0}
   </div>
 </div>
 <div id="dlg"><div><p id="dlgt" style="margin-top:0"></p><div class="acts" style="justify-content:flex-end"><button class="btn" id="dlgno">Annuller</button><button class="btn pri" id="dlgyes">OK</button></div></div></div>
+<div id="sh" role="dialog" aria-label="Del og enheder">
+  <div class="shw">
+    <div class="pjh"><b>Del og enheder</b><span></span><button class="btn" id="shclose" aria-label="Luk">✕</button></div>
+    <div class="shb">
+      <section>
+        <h3>Åbn Formværk på dine enheder</h3>
+        <div class="shrow"><div id="qr" class="qr" aria-label="QR-kode med linket"></div>
+          <div class="shl"><p class="tip" style="margin:0 0 6px">Scan koden med telefonens kamera, eller send linket:</p>
+            <div class="lnk" id="applink">…</div>
+            <div id="lokal" class="err" style="display:none">Linket virker kun hjemme på jeres eget net. Sæt en ekstern adresse i Home Assistant (Indstillinger → System → Netværk), så virker det også ude.</div>
+            <div class="acts"><button class="btn pri" id="shapp">Del link</button><button class="btn" id="cpapp">Kopiér</button></div></div></div>
+        <div class="dev">
+          <div><b>iPhone</b><span>Åbn linket i Safari → tryk Del <span aria-hidden="true">⎋</span> → <b>Føj til hjemmeskærm</b>. Så får du Formværk-ikonet og fuld skærm.</span></div>
+          <div><b>Android-tablet</b><span>Åbn linket i browseren → menuen ⋮ → <b>Føj til startskærm</b> / <b>Installer app</b>.</span></div>
+          <div><b>Windows-PC</b><span>Åbn linket i Edge eller Chrome → tryk på installér-ikonet i adresselinjen (eller menuen → Apps → <b>Installer Formværk</b>). Så får den sit eget vindue og ligger i Start-menuen.</span></div>
+          <div><b>Home Assistant</b><span>Den ligger også i sidemenuen under <b>Formværk</b> i Home Assistant-appen.</span></div>
+        </div>
+      </section>
+      <section>
+        <h3>Del projektet "<span id="shpname"></span>"</h3>
+        <p class="tip" style="margin:0 0 8px">Alle med en bruger i jeres Home Assistant kan åbne linket og rette i projektet. De logger ind med deres egen bruger.</p>
+        <div class="lnk" id="projlink">…</div>
+        <div class="acts"><button class="btn pri" id="shproj">Del projekt-link</button><button class="btn" id="cpproj">Kopiér</button></div>
+        <h3 style="margin-top:18px">Send filer</h3>
+        <p class="tip" style="margin:0 0 8px">Til nogen uden adgang til jeres Home Assistant, eller til 3D-printeren.</p>
+        <div class="acts"><button class="btn" id="shstl">Send STL-fil</button><button class="btn" id="shjson">Send projektfil (.json)</button></div>
+      </section>
+    </div>
+  </div>
+</div>
 <div id="pj" role="dialog" aria-label="Projekter">
   <div class="pjw">
     <div class="pjh"><b>Projekter</b><span id="pjinfo"></span><button class="btn pri" id="pjnew">+ Nyt projekt</button><button class="btn" id="pjimp">Importér fil</button><button class="btn" id="pjclose" aria-label="Luk">✕</button></div>
@@ -275,6 +319,7 @@ aside{background:var(--panel);overflow:auto;min-height:0}
 </div>
 <input type="file" id="fopen" accept=".json,application/json" hidden>
 
+<script src="lib/qrcode.js"></script>
 <script type="module">
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -302,6 +347,7 @@ const I={
  redo:'<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/>',
  new:'<path d="M6 2h8l5 5v15H6z"/><path d="M14 2v5h5M12 11v7M8.5 14.5h7"/>',
  open:'<path d="M12 3v10m-4-4 4 4 4-4"/><path d="M4 15v5h16v-5"/>',
+ share:'<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/>',
  folder:'<path d="M3 6h6l2 2h10v11H3z"/><path d="M3 10h18"/>',
  save:'<path d="M12 14V4m-4 4 4-4 4 4"/><path d="M4 15v5h16v-5"/>',
  stl:'<path d="M12 3l8 4v10l-8 4-8-4V7z"/><path d="M12 9v7m-3-3 3 3 3-3"/>',
@@ -777,6 +823,7 @@ const ACT={
  measure:()=>toggleMeasure(!MS.on),
  new:async()=>{if(!HA&&!await ask('Start et nyt, tomt projekt? Det nuværende forsvinder, hvis du ikke har gemt det som fil.'))return;await flush();setProject(emptyProject(),null,true);toast('Nyt projekt');},
  projects:()=>openProjects(),
+ share:()=>openShare(),
  open:()=>$('fopen').click(),
  save:()=>saveFile(safeName()+'.json',JSON.stringify(P,null,1)),
  stl:()=>{if(!lastMesh)return toast('Der er ingen krop at eksportere');saveFile(safeName()+'.stl',makeSTL());}
@@ -1095,6 +1142,40 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 addEventListener('pagehide',()=>{flush();});
 $('sync').onclick=()=>{if(SY.status==='login')startLogin();else if(SY.status==='off')toast('Projekter gemmes i Home Assistant, når appen åbnes derfra');else if(isDirty())push();else openProjects();};
 
+/* ---------- del og enheder ---------- */
+let eksternAdr=null,eksternHentet=false;
+const erLokal=h=>/(\.local|\.lan|\.home|\.internal)$|^localhost$|^(10|127)\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^\[?f[cd]/i.test(h);
+async function hentEksternAdr(){
+ if(eksternHentet||!HA)return;eksternHentet=true;
+ try{const r=await api('/api/formvaerk/link');if(r.ok){const j=await r.json();if(j.url)eksternAdr=String(j.url).replace(/\/+$/,'');}}catch(e){eksternHentet=false;}
+}
+const baseAdr=()=>!erLokal(location.hostname)?location.origin:(eksternAdr||location.origin);
+const appLink=()=>baseAdr()+'/formvaerk-start';
+const projLink=()=>appLink()+'?p='+encodeURIComponent(P.id);
+async function kopier(t){try{await navigator.clipboard.writeText(t);return true;}catch(e){}
+ try{const ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');ta.remove();return ok;}catch(e){return false;}}
+async function delLink(titel,tekst,url){
+ if(navigator.share&&window.isSecureContext){try{await navigator.share({title:titel,text:tekst,url});return;}catch(e){if(e&&e.name==='AbortError')return;}}
+ toast(await kopier(url)?'Linket er kopieret':'Markér linket og kopiér det');
+}
+function tegnShare(){
+ const a=appLink();$('applink').textContent=a;$('projlink').textContent=HA?projLink():'Projekter kan kun deles, når appen kører i Home Assistant';$('shpname').textContent=P.name||'Uden navn';
+ let lok=false;try{lok=erLokal(new URL(a).hostname)}catch(e){}$('lokal').style.display=HA&&lok?'block':'none';
+ try{const q=qrcode(0,'M');q.addData(a);q.make();$('qr').innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true});}catch(e){$('qr').textContent='';}
+ ['shproj','cpproj'].forEach(id=>$(id).disabled=!HA);
+}
+async function openShare(){$('sh').classList.add('on');tegnShare();await flush();await hentEksternAdr();tegnShare();}
+$('shclose').onclick=()=>$('sh').classList.remove('on');
+$('sh').addEventListener('click',e=>{if(e.target.id==='sh')$('sh').classList.remove('on');});
+$('shapp').onclick=()=>delLink('Formværk CAD','Formværk CAD – 3D-tegneprogram i Home Assistant',appLink());
+$('cpapp').onclick=async()=>toast(await kopier(appLink())?'Linket er kopieret':'Markér linket og kopiér det');
+$('shproj').onclick=()=>delLink(P.name||'Formværk-projekt','Se "'+(P.name||'projektet')+'" i Formværk CAD',projLink());
+$('cpproj').onclick=async()=>toast(await kopier(projLink())?'Linket er kopieret':'Markér linket og kopiér det');
+$('shstl').onclick=()=>ACT.stl();
+$('shjson').onclick=()=>ACT.save();
+function hashProject(){const m=/^#p-([A-Za-z0-9_-]{3,64})$/.exec(location.hash);if(m){history.replaceState(null,'',location.pathname+location.search);lsSet('fv_pending',m[1]);return m[1];}return lsGet('fv_pending',null);}
+
+addEventListener('hashchange',async()=>{const id=hashProject();if(!id||!W)return;lsSet('fv_pending',null);if(id!==P?.id){await flush();openProject(id);}});
 /* ---------- projektoversigt ---------- */
 let PJ=[];
 async function openProjects(){
@@ -1149,8 +1230,10 @@ async function start(){
  if(!HA){if(!P)P=demo();last=JSON.stringify(P);syncName();setSync('off');rebuild();renderProps();view(VIEWS.iso);return;}
  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
  // Vis det sidst åbne projekt med det samme, og hent så serverens udgave.
+ const delt=hashProject();
  if(P){syncName();rebuild();renderProps();view(VIEWS.iso);}
  try{
+  if(delt){lsSet('fv_pending',null);if(!P||delt!==P.id){if(P&&isDirty())await push();if(await openProject(delt))return;}}
   if(P&&isDirty()){await push();return;}
   if(P){const r=await api('/api/formvaerk/projekt/'+encodeURIComponent(P.id));
    if(r.ok){const d=await r.json();if(d.opdateret!==getBasis(P.id))setProject(d,d.opdateret,false);SY.last=Date.now();setSync('ok');return;}
