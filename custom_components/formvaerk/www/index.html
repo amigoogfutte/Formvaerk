@@ -66,6 +66,7 @@ button{cursor:pointer}
   <div class="grp"><div class="btns">
     <button class="tb" data-act="pattern" data-ic="pattern" title="Rektangulært mønster">Mønster</button>
     <button class="tb" data-act="cpattern" data-ic="cpattern" title="Cirkulært mønster">Cirk. mønster</button>
+    <button class="tb" data-act="pull" data-ic="pull" title="Træk/forlæng en flade (Q) – klik først på en flade på emnet">Træk</button>
     <button class="tb" data-act="fillet" data-ic="fillet" title="Afrund kanter">Afrund</button>
     <button class="tb" data-act="chamfer" data-ic="chamfer" title="Affas kanter">Affas</button>
     <button class="tb" data-act="mirror" data-ic="mirror" title="Spejl kroppen">Spejl</button>
@@ -337,6 +338,7 @@ const I={
  hole:'<path d="M3 9l9-4 9 4-9 4z"/><ellipse cx="12" cy="9" rx="3" ry="1.4"/><path d="M9 9v8M15 9v8M3 9v6l9 4 9-4V9"/>',
  pattern:'<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/>',
  cpattern:'<circle cx="12" cy="4.5" r="2.5"/><circle cx="19.5" cy="12" r="2.5"/><circle cx="12" cy="19.5" r="2.5"/><circle cx="4.5" cy="12" r="2.5"/>',
+ pull:'<path d="M4 14l8 4 8-4-8-4z"/><path d="M12 10V3m-3 3 3-3 3 3"/><path d="M4 14v4l8 4 8-4v-4" opacity=".5"/>',
  fillet:'<path d="M4 20V11a7 7 0 017-7h9"/><path d="M4 4h3M17 20h3" opacity=".5"/>',
  chamfer:'<path d="M4 20V10l6-6h10"/><path d="M4 4h3M17 20h3" opacity=".5"/>',
  mirror:'<path d="M12 2v20" stroke-dasharray="2 2"/><path d="M9 6L3 18h6zM15 6l6 12h-6z"/>',
@@ -387,6 +389,7 @@ const TYPES={
  hole:{label:'Hul',ic:'hole',f:[['plane','Plan','sel',PLANES],['offset','Start (højde)','num'],['u','Position 1','num'],['v','Position 2','num'],['d','Diameter','num'],['depth','Dybde','num'],['through','Gennem alt','chk'],['csk','Forsænkning Ø (0 = ingen)','num'],['cb','Undersænkning Ø (0 = ingen)','num'],['cbd','Undersænkning dybde','num']],tip:'Hullet bores fra "Start" og ind i emnet. Forsænkning er til undersænkede skruer (90°).'},
  pattern:{label:'Mønster',ic:'pattern',f:[['ref','Feature','ft'],['nx','Antal 1. retning','int'],['dx','Afstand X','num'],['ny','Antal 2. retning','int'],['dy','Afstand Y','num']],tip:'Gentager en feature (fx et hul) i et gitter langs X og Y.'},
  cpattern:{label:'Cirk. mønster',ic:'cpattern',f:[['ref','Feature','ft'],['count','Antal','int'],['angle','Samlet vinkel (°)','num'],['axis','Akse','sel',AX],['cx','Centrum 1','num'],['cy','Centrum 2','num']],tip:'Gentager en feature rundt om en akse. 360° fordeler dem jævnt.'},
+ pull:{label:'Træk flade',ic:'pull',f:[['dist','Afstand (mm)','num'],['op','Handling','sel',[['auto','Automatisk (ud = tilføj, ind = skær)'],...OPS]]],tip:'Klik inde i et hul i den orange flade for at lukke hullet (det bliver orange). Klik igen for at åbne det. Negativ afstand trykker fladen ind i emnet.'},
  fillet:{label:'Kantbehandling',ic:'fillet',f:[['ref','Feature','fr'],['kind','Type','sel',[['round','Afrunding'],['chamfer','Affasning']]],['size','Størrelse (mm)','num'],['top','Topkanter','chk'],['bottom','Bundkanter','chk'],['vertical','Lodrette hjørner','chk']],tip:'Virker på ekstruderinger, kasser og lige cylindre. "Top" er enden i ekstruderingens retning. Bruges den på en skær-væk-feature, bliver lommens kanter runde.'},
  mirror:{label:'Spejling',ic:'mirror',f:[['plane','Spejlplan','sel',PLANES],['offset','Planets position','num']],tip:'Spejler hele kroppen og lægger den sammen med originalen.'}
 };
@@ -394,9 +397,9 @@ const DEF={
  sketch:{plane:'XY',offset:0,profiles:[]},extrude:{sketch:'',dist:10,dir:'normal',op:'join'},revolve:{sketch:'',angle:360,op:'join'},
  box:{x:0,y:0,z:0,w:40,d:30,h:20,center:true,op:'join'},cyl:{x:0,y:0,z:0,d:20,d2:20,h:30,axis:'z',op:'join'},sphere:{x:0,y:0,z:0,d:30,op:'join'},
  hole:{plane:'XY',offset:10,u:0,v:0,d:5,depth:10,through:true,csk:0,cb:0,cbd:3},pattern:{ref:'',nx:3,dx:15,ny:1,dy:15},
- cpattern:{ref:'',count:6,angle:360,axis:'z',cx:0,cy:0},fillet:{ref:'',kind:'round',size:2,top:true,bottom:false,vertical:false},mirror:{plane:'YZ',offset:0}
+ cpattern:{ref:'',count:6,angle:360,axis:'z',cx:0,cy:0},pull:{dist:10,op:'auto',seed:[0,0,0],n:[0,0,1],fills:[]},fillet:{ref:'',kind:'round',size:2,top:true,bottom:false,vertical:false},mirror:{plane:'YZ',offset:0}
 };
-const TOOLTYPES=['extrude','revolve','box','cyl','sphere','hole'];
+const TOOLTYPES=['extrude','revolve','box','cyl','sphere','hole','pull'];
 const FILLETABLE=['extrude','box','cyl'];
 
 function demo(){
@@ -506,6 +509,37 @@ function roundedExtrude(cs,h,mods){
  if(m.isEmpty()||!(m.volume()>0))throw new Error('Afrundingen er for stor til formen');
  return G(m.simplify(1e-3));
 }
+/* ---- flader: find en plan flade på emnet ud fra et punkt og en normal ---- */
+const v3={sub:(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],dot:(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross:(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm:a=>{const l=Math.hypot(...a)||1;return [a[0]/l,a[1]/l,a[2]/l]}};
+function frameOf(n){const a=Math.abs(n[2])<0.9?[0,0,1]:[1,0,0];const u=v3.norm(v3.cross(n,a));return [u,v3.cross(n,u)];}
+const area2=pl=>{let a=0;for(let i=0;i<pl.length;i++){const p=pl[i],q=pl[(i+1)%pl.length];a+=p[0]*q[1]-q[0]*p[1];}return a/2;};
+function inPoly(poly,[x,y]){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [a,b]=poly[i],[e,f]=poly[j];if((b>y)!==(f>y)&&x<(e-a)*(y-b)/(f-b)+a)c=!c;}return c;}
+function faceRegion(pos,stride,idx,f){
+ const n=v3.norm(f.n),o=f.seed,d=v3.dot(n,o),[u,v]=frameOf(n),tol=1e-3*Math.max(1,Math.abs(d)/100);
+ const P3=i=>[pos[i*stride],pos[i*stride+1],pos[i*stride+2]],pr=p=>{const w=v3.sub(p,o);return [v3.dot(w,u),v3.dot(w,v)];};
+ const tris=[];
+ for(let t=0;t<idx.length;t+=3){const A=P3(idx[t]),B=P3(idx[t+1]),C=P3(idx[t+2]);
+  if(Math.abs(v3.dot(A,n)-d)>tol||Math.abs(v3.dot(B,n)-d)>tol||Math.abs(v3.dot(C,n)-d)>tol)continue;
+  const tn=v3.norm(v3.cross(v3.sub(B,A),v3.sub(C,A)));if(v3.dot(tn,n)<0.999)continue;
+  tris.push([pr(A),pr(B),pr(C)]);}
+ if(!tris.length)throw new Error('Fladen findes ikke længere – modellen er ændret');
+ const parts=G(new W.CrossSection(tris,'NonZero')).decompose().map(G);
+ const part=parts.find(pt=>{const pl=pt.toPolygons();let c=false;for(const q of pl)if(inPoly(q,[0,0]))c=!c;return c;})||parts.find(pt=>pt.toPolygons().some(q=>inPoly(q,[0,0])));
+ if(!part)throw new Error('Fladen findes ikke længere – modellen er ændret');
+ const fills=(f.fills||[]).map(pr);
+ const loops=part.toPolygons().map(pl=>{const hole=area2(pl)<0;return {pl,hole,filled:hole&&fills.some(q=>inPoly(pl,q))};});
+ const cs=G(new W.CrossSection(loops.filter(l=>!l.filled).map(l=>l.pl),'NonZero'));
+ return {cs,u,v,n,o,loops,area:cs.area()};
+}
+function pullTool(f,body){
+ if(!body)throw new Error('Der er ingen krop endnu');
+ const mesh=body.getMesh(),fr=faceRegion(mesh.vertProperties,mesh.numProp,mesh.triVerts,f);
+ const dist=N(f.dist);if(!dist)throw new Error('Afstanden må ikke være 0');const a=Math.abs(dist),e=0.01;
+ let m=G(fr.cs.extrude(a+e));m=G(m.translate([0,0,dist>0?-e:-a]));
+ const {u,v,n,o}=fr;m=G(m.transform([u[0],u[1],u[2],0, v[0],v[1],v[2],0, n[0],n[1],n[2],0, o[0],o[1],o[2],1]));
+ R.pull[f.id]={u,v,n,o,loops:fr.loops};
+ return m;
+}
 function makeTool(f,body){
  const M=W.Manifold;
  switch(f.type){
@@ -524,6 +558,7 @@ function makeTool(f,body){
    if(ang<0)m=G(m.mirror([0,1,0]));
    m=G(m.rotate([-90,0,0]));return planeXf(m,sk.plane,sk.offset);
   }
+  case 'pull':return pullTool(f,body);
   case 'box':{const w=Math.abs(N(f.w)),d=Math.abs(N(f.d)),h=Math.abs(N(f.h));if(!(w&&d&&h))throw new Error('Mål skal være større end 0');const em=edgeMods(f.id);
    if(!em)return G(G(M.cube([w,d,h],!!f.center)).translate([N(f.x),N(f.y),N(f.z)]));
    let m=roundedExtrude(G(W.CrossSection.square([w,d],!!f.center)),h,em);if(f.center)m=G(m.translate([0,0,-h/2]));return G(m.translate([N(f.x),N(f.y),N(f.z)]));}
@@ -550,7 +585,7 @@ function schedule(){clearTimeout(rbT);rbT=setTimeout(rebuild,40);}
 function rebuild(){
  if(!W)return;
  const t0=performance.now();
- const st={},cs={},refs={},tools={};let body=null,ghost=null;R.cs=cs;
+ const st={},cs={},refs={},tools={};let body=null,ghost=null;R.cs=cs;R.pull={};
  const end=endIdx();
  P.features.forEach((f,i)=>{
   if(i>=end||f.off)return;
@@ -577,7 +612,7 @@ function rebuild(){
     body=G(body.add(mm));if(f.id===sel)ghost=mm;st[f.id]='ok';return;
    }
    const tool=makeTool(f,body);if(!tool)throw new Error('Ukendt feature');
-   tools[f.id]={tool,op:f.op||'cut'};
+   tools[f.id]={tool,op:f.type==='pull'&&(!f.op||f.op==='auto')?(N(f.dist)>=0?'join':'cut'):(f.op||'cut')};
    if(f.type==='hole'){tools[f.id].op='cut';if(!body)throw new Error('Der er intet at bore i endnu');}
    const before=body;body=apply(body,tool,tools[f.id].op);
    if(f.id===sel)ghost=tool;
@@ -595,6 +630,7 @@ function rebuild(){
  R.info=info;R.ms=performance.now()-t0;
  setBody(mesh);setGhost(gmesh);setSketchLines(skl);
  renderTree();renderTimeline();updateStat();
+ if(FS)computeFS();drawFace();
  if(!sel)renderProps();else refreshErr();
  if(SK.open)skDraw();
 }
@@ -689,10 +725,53 @@ function placeMLabel(){const e=$('mlabel');if(!MS.on||MS.pts.length<2){e.style.d
  const [a,b]=MS.pts,m=a.clone().add(b).multiplyScalar(0.5).project(camera);const d=a.distanceTo(b);
  e.style.display='block';e.style.left=((m.x+1)/2*vp.clientWidth)+'px';e.style.top=((1-m.y)/2*vp.clientHeight)+'px';
  e.textContent=`${fmt(d,2)} mm   (ΔX ${fmt(Math.abs(b.x-a.x),2)}  ΔY ${fmt(Math.abs(b.y-a.y),2)}  ΔZ ${fmt(Math.abs(b.z-a.z),2)})`;}
+/* ---- valgt flade ---- */
+let FS=null;const faceG=new THREE.Group();scene.add(faceG);
+const matFace=new THREE.MeshBasicMaterial({color:0xff7a1a,transparent:true,opacity:0.35,side:THREE.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+const matFill=new THREE.MeshBasicMaterial({color:0xff7a1a,transparent:true,opacity:0.7,side:THREE.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+const matFL=new THREE.LineBasicMaterial({color:0xff7a1a,depthTest:false}),matFH=new THREE.LineDashedMaterial({color:0xff7a1a,dashSize:1.2,gapSize:0.8,depthTest:false});
+function faceInfo(){const f=sel&&feat(sel);if(f&&f.type==='pull')return R.pull[f.id]||null;return FS&&FS.info||null;}
+function drawFace(){
+ disposeGroup(faceG);const fi=faceInfo();if(!fi)return dirty();
+ const {u,v,n,o,loops}=fi,mat=new THREE.Matrix4().makeBasis(new THREE.Vector3(...u),new THREE.Vector3(...v),new THREE.Vector3(...n)).setPosition(...o);
+ const toV=p=>new THREE.Vector2(p[0],p[1]);
+ for(const ol of loops.filter(l=>!l.hole)){const sh=new THREE.Shape(ol.pl.map(toV));for(const h of loops.filter(l=>l.hole&&inPoly(ol.pl,l.pl[0])))sh.holes.push(new THREE.Path(h.pl.map(toV)));
+  const g=new THREE.ShapeGeometry(sh);g.applyMatrix4(mat);faceG.add(new THREE.Mesh(g,matFace));}
+ for(const l of loops){if(l.filled){const g=new THREE.ShapeGeometry(new THREE.Shape(l.pl.map(toV)));g.applyMatrix4(mat);faceG.add(new THREE.Mesh(g,matFill));}
+  const pts=l.pl.map(p=>new THREE.Vector3(p[0],p[1],0).applyMatrix4(mat));pts.push(pts[0].clone());const ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),l.hole&&!l.filled?matFH:matFL);if(l.hole&&!l.filled)ln.computeLineDistances();ln.renderOrder=8;faceG.add(ln);}
+ dirty();
+}
+function rayHit(ev){const r=cv.getBoundingClientRect();const p=new THREE.Vector2((ev.clientX-r.left)/r.width*2-1,-(ev.clientY-r.top)/r.height*2+1);ray.setFromCamera(p,camera);return bodyMesh&&bodyG.visible?ray.intersectObject(bodyMesh,false)[0]||null:null;}
+function holeAt(fi,ev){ // punkt i fladens plan under musen, hvis det ligger i et hul
+ const pl=new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(...fi.n),new THREE.Vector3(...fi.o));const q=new THREE.Vector3();if(!ray.ray.intersectPlane(pl,q))return null;
+ const w=[q.x-fi.o[0],q.y-fi.o[1],q.z-fi.o[2]],p2=[v3.dot(w,fi.u),v3.dot(w,fi.v)];
+ const h=fi.loops.find(l=>l.hole&&inPoly(l.pl,p2));return h?{loop:h,pt:[q.x,q.y,q.z]}:null;
+}
+function toggleHole(fills,fi,hh){const i=fills.findIndex(fp=>{const w=v3.sub(fp,fi.o);return inPoly(hh.loop.pl,[v3.dot(w,fi.u),v3.dot(w,fi.v)]);});if(i>=0)fills.splice(i,1);else fills.push(hh.pt);}
+function computeFS(){
+ if(!FS||!lastMesh){FS=null;return;}
+ try{FS.info=faceRegion(lastMesh.pos,3,lastMesh.idx,FS);FS.info={u:FS.info.u,v:FS.info.v,n:FS.info.n,o:FS.info.o,loops:FS.info.loops,area:FS.info.area};}catch(e){FS=null;}gc();
+}
+function faceClick(e){
+ const hit=rayHit(e);const f=sel&&feat(sel);
+ if(f&&f.type==='pull'&&R.pull[f.id]){const hh=holeAt(R.pull[f.id],e);if(hh){f.fills=f.fills||[];toggleHole(f.fills,R.pull[f.id],hh);commit();rebuild();renderProps();return;}}
+ if(FS&&FS.info&&!(f&&f.type==='pull')){const hh=holeAt(FS.info,e);if(hh){toggleHole(FS.fills,FS.info,hh);computeFS();drawFace();renderProps();return;}}
+ if(!hit){if(FS||(f&&f.type==='pull')){FS=null;if(f&&f.type==='pull')sel=null;rebuild();renderProps();drawFace();}return;}
+ const nl=hit.face.normal.clone().normalize();
+ FS={seed:[hit.point.x,hit.point.y,hit.point.z],n:[nl.x,nl.y,nl.z],fills:[]};computeFS();
+ if(!FS){toast('Det er ikke en plan flade');}
+ else if(sel){sel=null;rebuild();}
+ renderProps();drawFace();
+}
+function createPull(){
+ if(!FS||!FS.info){hint('Klik først på en plan flade på emnet');setTimeout(()=>hint(''),2500);return;}
+ const f=addFeat('pull',{seed:FS.seed.map(r2),n:FS.n.map(x=>Math.round(x*1e6)/1e6),fills:FS.fills.map(p=>p.map(r2))});FS=null;commit();sel=f.id;rebuild();renderProps();
+}
 let down=null;
 cv.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};});
 cv.addEventListener('pointerup',e=>{if(!down)return;const moved=Math.hypot(e.clientX-down.x,e.clientY-down.y)>4;down=null;if(moved||e.button!==0)return;
- if(MS.on){const p=pick(e);if(!p)return;if(MS.pts.length>=2)MS.pts=[];MS.pts.push(p);drawMeasure();hint(MS.pts.length===1?'Klik på punkt 2':'Klik igen for at starte en ny måling');}});
+ if(MS.on){const p=pick(e);if(!p)return;if(MS.pts.length>=2)MS.pts=[];MS.pts.push(p);drawMeasure();hint(MS.pts.length===1?'Klik på punkt 2':'Klik igen for at starte en ny måling');return;}
+ faceClick(e);});
 
 function hint(t){const e=$('hint');e.textContent=t||'';e.style.display=t?'block':'none';}
 
@@ -728,7 +807,7 @@ $('tlf').ondblclick=e=>{const b=e.target.closest('[data-tf]');const f=b&&feat(b.
 document.querySelectorAll('[data-tl]').forEach(b=>b.onclick=()=>{const n=P.features.length,e=endIdx();const t=b.dataset.tl;
  let v=t==='start'?0:t==='end'?n:t==='back'?Math.max(0,e-1):Math.min(n,e+1);P.rollback=v>=n?null:v;commit();rebuild();});
 
-function select(id){sel=id;MS.on&&toggleMeasure(false);rebuild();renderProps();if(innerWidth<=900)$('props').classList.remove('hide');}
+function select(id){sel=id;FS=null;MS.on&&toggleMeasure(false);rebuild();renderProps();if(innerWidth<=900)$('props').classList.remove('hide');}
 function refsFor(f,kind){
  const i=P.features.indexOf(f);
  return P.features.slice(0,i).filter(x=>kind==='sk'?x.type==='sketch':kind==='fr'?FILLETABLE.includes(x.type):TOOLTYPES.includes(x.type));
@@ -742,6 +821,15 @@ function fieldHTML(f,[k,l,t,opts]){
 }
 function renderProps(){
  const f=sel&&feat(sel),pb=$('pbody');
+ if(!f&&FS&&FS.info){
+  const hs=FS.info.loops.filter(l=>l.hole),fl=hs.filter(l=>l.filled).length;
+  pb.innerHTML=`<div style="display:flex;align-items:center;gap:6px;color:var(--mute);font-size:12.5px">${ic('pull','width="18" height="18"')} Valgt flade</div>
+  <p style="margin:6px 0;font-weight:600;font-size:15px">Flade · ${fmt(FS.info.area/100,2)} cm²</p>
+  <p class="tip" style="margin:0">${hs.length?`${hs.length} hul${hs.length===1?'':'ler'} i fladen – ${fl?fl+' valgt (lukkes)':'ingen valgt (forbliver åbne)'}. Klik inde i et hul for at vælge det.`:'Fladen har ingen huller.'}</p>
+  <div class="acts"><button class="btn pri" id="fspull">Træk / forlæng fladen</button><button class="btn" id="fsoff">Fravælg</button></div>
+  <p class="tip">Tast <b>Q</b> gør det samme som knappen. Bagefter kan du rette afstanden, og negativ afstand trykker fladen ind.</p>`;
+  $('fspull').onclick=createPull;$('fsoff').onclick=()=>{FS=null;drawFace();renderProps();};return;
+ }
  if(!f){
   const i=R.info;
   pb.innerHTML=`<p style="margin:4px 0 8px;font-weight:600;font-size:15px">${esc(P.name)}</p>
@@ -751,7 +839,7 @@ function renderProps(){
   <label class="fld"><span>Kvalitet (runde flader)</span><select id="pq"><option value="low">Lav (hurtig)</option><option value="normal">Normal</option><option value="high">Høj (til print)</option></select></label>
   <label class="fld"><span>Farve</span><input type="color" id="pcol" value="${esc(P.color||'#9fb3c6')}" style="height:32px;padding:2px"></label>
   <p class="tip"><b>Sådan kommer du i gang:</b> Tryk <b>Skitse</b>, tegn en form og tryk Færdig. Så får du en ekstrudering, du kan rette højden på. Klik på et trin i tidslinjen forneden for at ændre det. Alt opdaterer sig selv.</p>
-  <p class="tip"><b>Mus:</b> venstre = rotér, højre = panorér, hjul = zoom.<br><b>Taster:</b> S skitse · E ekstrudér · H hul · M mål · F tilpas · Delete slet · Ctrl+Z fortryd.</p>`;
+  <p class="tip"><b>Mus:</b> venstre = rotér, højre = panorér, hjul = zoom.<br><b>Klik på en flade</b> for at trække/forlænge den.<br><b>Taster:</b> Q træk flade · S skitse · E ekstrudér · H hul · M mål · F tilpas · Delete slet · Ctrl+Z fortryd.</p>`;
   $('pq').value=P.quality||'normal';
   $('pq').onchange=e=>{P.quality=e.target.value;commit();rebuild();};
   $('pcol').oninput=e=>{P.color=e.target.value;matBody.color.set(P.color);dirty();};
@@ -764,6 +852,7 @@ function renderProps(){
  ${T.f.map(x=>fieldHTML(f,x)).join('')}
  <div id="ferr"></div>
  ${f.type==='sketch'?`<p class="tip">${(f.profiles||[]).length} profil(er) i skitsen.</p>`:''}
+ ${f.type==='pull'&&R.pull[f.id]?(()=>{const hs=R.pull[f.id].loops.filter(l=>l.hole),fl=hs.filter(l=>l.filled).length;return `<p class="tip">${hs.length?`${hs.length} hul${hs.length===1?'':'ler'} i fladen, ${fl} lukket.`:'Fladen har ingen huller.'}</p>`;})():''}
  <div class="acts">
   ${f.type==='sketch'?'<button class="btn pri" id="fedit">Rediger skitse</button>':''}
   <button class="btn" id="fup" title="Flyt tidligere">← Tidligere</button>
@@ -803,6 +892,7 @@ function addFeat(type,extra={}){
 function lastOf(types){const a=P.features.slice(0,endIdx());for(let i=a.length-1;i>=0;i--)if(types.includes(a[i].type))return a[i];return null;}
 function create(type){
  if(type==='sketch'){openSketch(null);return;}
+ if(type==='pull'){createPull();return;}
  const extra={};
  if(type==='extrude'||type==='revolve'){const s=lastOf(['sketch']);if(!s){toast('Lav en skitse først');openSketch(null);return;}extra.sketch=s.id;if(R.info&&type==='extrude')extra.op='join';}
  if(type==='pattern'||type==='cpattern'){const t=lastOf(TOOLTYPES);if(!t)return toast('Lav først et hul eller en anden feature at gentage');extra.ref=t.id;}
@@ -859,9 +949,9 @@ document.addEventListener('keydown',e=>{
  if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();e.shiftKey?redo():undo();return;}
  if((e.ctrlKey||e.metaKey)&&k==='y'){e.preventDefault();redo();return;}
  if(e.ctrlKey||e.metaKey||e.altKey)return;
- if(k==='s')create('sketch');else if(k==='e')create('extrude');else if(k==='h')create('hole');else if(k==='m')toggleMeasure(!MS.on);else if(k==='f')view(null);
+ if(k==='q')createPull();else if(k==='s')create('sketch');else if(k==='e')create('extrude');else if(k==='h')create('hole');else if(k==='m')toggleMeasure(!MS.on);else if(k==='f')view(null);
  else if((k==='delete'||k==='backspace')&&sel){e.preventDefault();delFeat(feat(sel));}
- else if(k==='escape'){if(MS.on)toggleMeasure(false);else if(sel){sel=null;rebuild();renderProps();}}
+ else if(k==='escape'){if(FS){FS=null;drawFace();renderProps();}else if(MS.on)toggleMeasure(false);else if(sel){sel=null;rebuild();renderProps();}}
 });
 
 /* ---------- skitse-editor ---------- */
@@ -1219,6 +1309,7 @@ $('pj').addEventListener('click',e=>{if(e.target.id==='pj')$('pj').classList.rem
 
 /* ---------- start ---------- */
 async function start(){
+ if(/[?&]debug\b/.test(location.search))window.__fv={get P(){return P},R,get FS(){return FS},proj:(x,y,z)=>{const v=new THREE.Vector3(x,y,z).project(camera),r=cv.getBoundingClientRect();return [r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height];}};
  await handleLoginReturn();
  P=loadLocal();if(P&&!P.id)P.id=newPid();
  last=P?JSON.stringify(P):'';syncName&&P&&syncName();

@@ -7,6 +7,7 @@ Al 3D-beregning sker i browseren på den enhed, du bruger. Home Assistant viser 
 ## Det kan den
 - **Skitser med mål** på XY-, XZ- og YZ-planet: linjer, rektangler (med hjørneradius), cirkler, polygoner og langhuller. En form inde i en anden bliver automatisk til et hul.
 - **Opret**: ekstrudér, drej, kasse, cylinder/kegle, kugle og hul (med forsænkning og undersænkning).
+- **Træk flade** (som Press Pull i Fusion): klik på en plan flade på emnet og forlæng den (eller tryk den ind). Huller i fladen forbliver åbne – klik inde i et hul for at vælge det, så bliver det lukket.
 - **Ændre**: rektangulært og cirkulært mønster, spejling, **afrunding** og **affasning** af top-, bund- og lodrette kanter.
 - **Tidslinje** som i Fusion: ret et mål, og resten opdaterer sig selv. Rul tilbage, slå trin fra, flyt rækkefølge.
 - **Inspicér**: snitvisning, målebånd, størrelse, volumen og vægt (PLA, PETG, aluminium).
