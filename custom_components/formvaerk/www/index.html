@@ -514,13 +514,29 @@ const v3={sub:(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],dot:(a,b)=>a[0]*b[0]+a[1]*b
 function frameOf(n){const a=Math.abs(n[2])<0.9?[0,0,1]:[1,0,0];const u=v3.norm(v3.cross(n,a));return [u,v3.cross(n,u)];}
 const area2=pl=>{let a=0;for(let i=0;i<pl.length;i++){const p=pl[i],q=pl[(i+1)%pl.length];a+=p[0]*q[1]-q[0]*p[1];}return a/2;};
 function inPoly(poly,[x,y]){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [a,b]=poly[i],[e,f]=poly[j];if((b>y)!==(f>y)&&x<(e-a)*(y-b)/(f-b)+a)c=!c;}return c;}
+// Finder fladens præcise retning ud fra alle trekanter i fladen (de største tæller mest),
+// så en tynd, skæv trekant under musen ikke giver en skæv flade.
+function refineNormal(pos,stride,idx,n0,seed){
+ const P3=i=>[pos[i*stride],pos[i*stride+1],pos[i*stride+2]];let acc=[0,0,0];
+ for(let pass=0;pass<2;pass++){
+  acc=[0,0,0];const n=v3.norm(n0),d=v3.dot(n,seed);
+  for(let t=0;t<idx.length;t+=3){const A=P3(idx[t]),B=P3(idx[t+1]),C=P3(idx[t+2]);
+   const cr=v3.cross(v3.sub(B,A),v3.sub(C,A)),l=Math.hypot(...cr);if(l<1e-12)continue;
+   if(v3.dot(cr,n)/l<0.995)continue;
+   const tol=0.02+0.03*pass;if(Math.abs(v3.dot(A,n)-d)>tol||Math.abs(v3.dot(B,n)-d)>tol||Math.abs(v3.dot(C,n)-d)>tol)continue;
+   acc=[acc[0]+cr[0],acc[1]+cr[1],acc[2]+cr[2]];}
+  if(Math.hypot(...acc)>0)n0=v3.norm(acc);
+ }
+ let n=v3.norm(n0).map(c=>Math.abs(c)<2e-4?0:c);n=v3.norm(n);
+ return n.map(c=>Math.round(c*1e7)/1e7);
+}
 function faceRegion(pos,stride,idx,f){
  const n=v3.norm(f.n),o=f.seed,d=v3.dot(n,o),[u,v]=frameOf(n),tol=1e-3*Math.max(1,Math.abs(d)/100);
  const P3=i=>[pos[i*stride],pos[i*stride+1],pos[i*stride+2]],pr=p=>{const w=v3.sub(p,o);return [v3.dot(w,u),v3.dot(w,v)];};
  const tris=[];
  for(let t=0;t<idx.length;t+=3){const A=P3(idx[t]),B=P3(idx[t+1]),C=P3(idx[t+2]);
   if(Math.abs(v3.dot(A,n)-d)>tol||Math.abs(v3.dot(B,n)-d)>tol||Math.abs(v3.dot(C,n)-d)>tol)continue;
-  const tn=v3.norm(v3.cross(v3.sub(B,A),v3.sub(C,A)));if(v3.dot(tn,n)<0.999)continue;
+  const cr=v3.cross(v3.sub(B,A),v3.sub(C,A));if(v3.dot(cr,n)<=0)continue;
   tris.push([pr(A),pr(B),pr(C)]);}
  if(!tris.length)throw new Error('Fladen findes ikke længere – modellen er ændret');
  const parts=G(new W.CrossSection(tris,'NonZero')).decompose().map(G);
@@ -533,7 +549,7 @@ function faceRegion(pos,stride,idx,f){
 }
 function pullTool(f,body){
  if(!body)throw new Error('Der er ingen krop endnu');
- const mesh=body.getMesh(),fr=faceRegion(mesh.vertProperties,mesh.numProp,mesh.triVerts,f);
+ const mesh=body.getMesh(),nf=Object.assign({},f,{n:refineNormal(mesh.vertProperties,mesh.numProp,mesh.triVerts,f.n,f.seed)}),fr=faceRegion(mesh.vertProperties,mesh.numProp,mesh.triVerts,nf);
  const dist=N(f.dist);if(!dist)throw new Error('Afstanden må ikke være 0');const a=Math.abs(dist),e=0.01;
  let m=G(fr.cs.extrude(a+e));m=G(m.translate([0,0,dist>0?-e:-a]));
  const {u,v,n,o}=fr;m=G(m.transform([u[0],u[1],u[2],0, v[0],v[1],v[2],0, n[0],n[1],n[2],0, o[0],o[1],o[2],1]));
@@ -757,15 +773,16 @@ function faceClick(e){
  if(f&&f.type==='pull'&&R.pull[f.id]){const hh=holeAt(R.pull[f.id],e);if(hh){f.fills=f.fills||[];toggleHole(f.fills,R.pull[f.id],hh);commit();rebuild();renderProps();return;}}
  if(FS&&FS.info&&!(f&&f.type==='pull')){const hh=holeAt(FS.info,e);if(hh){toggleHole(FS.fills,FS.info,hh);computeFS();drawFace();renderProps();return;}}
  if(!hit){if(FS||(f&&f.type==='pull')){FS=null;if(f&&f.type==='pull')sel=null;rebuild();renderProps();drawFace();}return;}
- const nl=hit.face.normal.clone().normalize();
- FS={seed:[hit.point.x,hit.point.y,hit.point.z],n:[nl.x,nl.y,nl.z],fills:[]};computeFS();
+ const nl=hit.face.normal.clone().normalize(),seed=[hit.point.x,hit.point.y,hit.point.z];
+ const nr=refineNormal(lastMesh.pos,3,lastMesh.idx,[nl.x,nl.y,nl.z],seed);
+ FS={seed,n:nr,fills:[]};computeFS();
  if(!FS){toast('Det er ikke en plan flade');}
  else if(sel){sel=null;rebuild();}
  renderProps();drawFace();
 }
 function createPull(){
  if(!FS||!FS.info){hint('Klik først på en plan flade på emnet');setTimeout(()=>hint(''),2500);return;}
- const f=addFeat('pull',{seed:FS.seed.map(r2),n:FS.n.map(x=>Math.round(x*1e6)/1e6),fills:FS.fills.map(p=>p.map(r2))});FS=null;commit();sel=f.id;rebuild();renderProps();
+ const f=addFeat('pull',{seed:FS.seed.map(r2),n:FS.n.slice(),fills:FS.fills.map(p=>p.map(r2))});FS=null;commit();sel=f.id;rebuild();renderProps();
 }
 let down=null;
 cv.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};});

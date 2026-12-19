@@ -1,5 +1,5 @@
 // Gemmer appen på enheden, så den virker uden internet.
-const CACHE = 'formvaerk-v3';
+const CACHE = 'formvaerk-v4';
 const FILES = ['./index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './lib/three.module.js', './lib/addons/controls/OrbitControls.js', './lib/addons/utils/BufferGeometryUtils.js', './lib/manifold.js', './lib/manifold.wasm', './lib/qrcode.js'];
 const SCOPE = new URL('./', self.location).pathname;
 
