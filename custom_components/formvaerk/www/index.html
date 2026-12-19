@@ -551,7 +551,10 @@ function pullTool(f,body){
  if(!body)throw new Error('Der er ingen krop endnu');
  const mesh=body.getMesh(),nf=Object.assign({},f,{n:refineNormal(mesh.vertProperties,mesh.numProp,mesh.triVerts,f.n,f.seed)}),fr=faceRegion(mesh.vertProperties,mesh.numProp,mesh.triVerts,nf);
  const dist=N(f.dist);if(!dist)throw new Error('Afstanden må ikke være 0');const a=Math.abs(dist),e=0.01;
- let m=G(fr.cs.extrude(a+e));m=G(m.translate([0,0,dist>0?-e:-a]));
+ const cut=f.op==='cut'||((!f.op||f.op==='auto')&&dist<0);
+ // Ved skæring gøres fladen en anelse større, så der ikke står papirtynde vægge tilbage langs kanterne.
+ const reg=cut?G(fr.cs.offset(0.02,'Miter',2)):fr.cs;
+ let m=G(reg.extrude(a+(cut?2*e:e)));m=G(m.translate([0,0,dist>0?-e:-a]));
  const {u,v,n,o}=fr;m=G(m.transform([u[0],u[1],u[2],0, v[0],v[1],v[2],0, n[0],n[1],n[2],0, o[0],o[1],o[2],1]));
  R.pull[f.id]={u,v,n,o,loops:fr.loops};
  return m;
