@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Formværk CAD",
+        "description": "Parametrisk 3D-tegneprogram i stil med Fusion 360. Projekterne gemmes i Home Assistant. Appen findes i sidemenuen under Formværk."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Formværk CAD er allerede sat op."
+    }
+  }
+}

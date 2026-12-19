@@ -1,0 +1,25 @@
+# Formværk CAD
+
+Parametrisk 3D-tegneprogram i stil med Fusion 360 – kører i Home Assistant og åbnes i browseren på PC, tablet eller telefon.
+
+Al 3D-beregning sker i browseren på den enhed, du bruger. Home Assistant viser kun appens filer og gemmer projekterne, så serveren ikke belastes.
+
+## Det kan den
+- **Skitser med mål** på XY-, XZ- og YZ-planet: linjer, rektangler (med hjørneradius), cirkler, polygoner og langhuller. En form inde i en anden bliver automatisk til et hul.
+- **Opret**: ekstrudér, drej, kasse, cylinder/kegle, kugle og hul (med forsænkning og undersænkning).
+- **Ændre**: rektangulært og cirkulært mønster, spejling, **afrunding** og **affasning** af top-, bund- og lodrette kanter.
+- **Tidslinje** som i Fusion: ret et mål, og resten opdaterer sig selv. Rul tilbage, slå trin fra, flyt rækkefølge.
+- **Inspicér**: snitvisning, målebånd, størrelse, volumen og vægt (PLA, PETG, aluminium).
+- **Projekter** gemmes i Home Assistant og følger dig mellem PC og telefon. Eksport til **STL** til 3D-print og import/eksport af projektfiler (.json).
+
+Projekterne ligger i `/config/formvaerk/projekter/`.
+
+## Installation
+1. HACS → ⋮ → **Brugerdefinerede repositories** → tilføj `https://github.com/amigoogfutte/Formvaerk` som type **Integration**.
+2. Installer **Formværk CAD** og genstart Home Assistant.
+3. Indstillinger → Enheder og tjenester → **Tilføj integration** → *Formværk CAD*.
+
+Appen findes derefter i sidemenuen under **Formværk** og på adressen `https://<din-home-assistant>/formvaerk-app/index.html`
+(kort adresse: `/formvaerk-start`).
+
+Bygget med [three.js](https://threejs.org) og [Manifold](https://github.com/elalish/manifold) (begge MIT/Apache-licens, se `www/lib`).

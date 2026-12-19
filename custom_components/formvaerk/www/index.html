@@ -1,0 +1,1173 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1c252d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Formværk">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>Formværk CAD</title>
+<meta name="description" content="Formværk er et parametrisk 3D-CAD-program i browseren i stil med Fusion 360. Man tegner skitser med mål, ekstruderer, drejer, borer huller, laver mønstre og spejlinger, og retter i en tidslinje så modellen opdaterer sig selv. Mørk værktøjslinje, 3D-visning med snit og målebånd, og eksport til STL til 3D-print.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bar:#1c252d;--bar2:#26323c;--barink:#e6ecf1;--acc:#ff7a1a;--acc2:#ffb27a;--bg:light-dark(#f3f5f7,#171d22);--panel:light-dark(#fbfcfd,#1d252c);--line:light-dark(#d6dde3,#2d3842);--ink:light-dark(#1a232b,#dfe6ec);--mute:light-dark(#67747f,#8e9ba6);--field:light-dark(#fff,#121920);--vp:light-dark(#e6ebef,#12181d);--err:#d93a2b;--sel:light-dark(#fff1e6,#3a2a1d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:var(--bg);color:var(--ink);font:14px/1.4 Barlow,"Segoe UI",system-ui,sans-serif;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/","manifold":"./lib/manifold.js"}}</script>
+</head>
+<body>
+
+<style>
+#top{background:var(--bar);color:var(--barink);display:flex;align-items:stretch;gap:6px;padding:0 8px;overflow-x:auto;scrollbar-width:thin}
+.brand{display:flex;align-items:center;gap:8px;padding:6px 10px 6px 2px;border-right:1px solid #33414d;flex:none}
+.brand svg{width:26px;height:26px}
+.brand b{font-size:17px;letter-spacing:.2px}
+.brand input{background:transparent;border:1px solid transparent;border-radius:4px;padding:3px 6px;width:150px;color:#b9c5cf}
+.brand input:hover,.brand input:focus{border-color:#3b4a57;background:#151d23}
+.sync{display:flex;align-items:center;gap:6px;background:none;border:1px solid #33414d;border-radius:12px;padding:2px 9px;font-size:12px;color:#b9c5cf;white-space:nowrap}
+.sync i{width:8px;height:8px;border-radius:50%;background:#8fa0ad;flex:none}
+.sync.ok i{background:#3fbf6a}.sync.busy i{background:#ffb27a}.sync.login i,.sync.error i{background:#e5533f}.sync.offline i{background:#d6b23a}
+.grp{display:flex;flex-direction:column;align-items:center;padding:4px 6px 2px;border-right:1px solid #33414d;flex:none}
+.grp>span{font-size:10.5px;color:#8fa0ad;font-weight:600;padding-top:1px}
+.btns{display:flex;gap:2px}
+.tb{display:flex;flex-direction:column;align-items:center;gap:1px;background:none;border:0;border-radius:5px;padding:4px 6px 3px;min-width:52px;color:var(--barink);font-size:12px}
+.tb svg{width:24px;height:24px}
+.tb:hover{background:var(--bar2)}
+.tb.on{background:#3a2a1d;color:var(--acc2)}
+.tb:disabled{opacity:.4;cursor:default}
+</style>
+<header id="top">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 28 10v12L16 29 4 22V10z" fill="#ff7a1a"/><path d="M16 3 28 10 16 17 4 10z" fill="#ffb27a"/><path d="M16 17v12L4 22V10z" fill="#c95a10"/></svg>
+    <b>Formværk</b>
+    <input id="pname" aria-label="Projektnavn" value="Uden navn">
+    <button id="sync" class="sync" title="Synkronisering med Home Assistant"><i></i><span>Forbinder …</span></button>
+  </div>
+  <div class="grp"><div class="btns">
+    <button class="tb" data-act="sketch" data-ic="sketch" title="Ny skitse (S)">Skitse</button>
+    <button class="tb" data-act="extrude" data-ic="extrude" title="Ekstrudér (E)">Ekstrudér</button>
+    <button class="tb" data-act="revolve" data-ic="revolve" title="Drej om akse">Drej</button>
+    <button class="tb" data-act="box" data-ic="box" title="Kasse">Kasse</button>
+    <button class="tb" data-act="cyl" data-ic="cyl" title="Cylinder / kegle">Cylinder</button>
+    <button class="tb" data-act="sphere" data-ic="sphere" title="Kugle">Kugle</button>
+    <button class="tb" data-act="hole" data-ic="hole" title="Hul (H)">Hul</button>
+  </div><span>OPRET</span></div>
+  <div class="grp"><div class="btns">
+    <button class="tb" data-act="pattern" data-ic="pattern" title="Rektangulært mønster">Mønster</button>
+    <button class="tb" data-act="cpattern" data-ic="cpattern" title="Cirkulært mønster">Cirk. mønster</button>
+    <button class="tb" data-act="fillet" data-ic="fillet" title="Afrund kanter">Afrund</button>
+    <button class="tb" data-act="chamfer" data-ic="chamfer" title="Affas kanter">Affas</button>
+    <button class="tb" data-act="mirror" data-ic="mirror" title="Spejl kroppen">Spejl</button>
+  </div><span>ÆNDRE</span></div>
+  <div class="grp"><div class="btns">
+    <button class="tb" data-act="section" data-ic="section" title="Snitvisning">Snit</button>
+    <button class="tb" data-act="measure" data-ic="measure" title="Mål afstand (M)">Mål</button>
+    <button class="tb" data-act="fit" data-ic="fit" title="Tilpas visning (F)">Tilpas</button>
+  </div><span>INSPICÉR</span></div>
+  <div class="grp"><div class="btns">
+    <button class="tb" data-act="undo" data-ic="undo" title="Fortryd (Ctrl+Z)">Fortryd</button>
+    <button class="tb" data-act="redo" data-ic="redo" title="Gentag (Ctrl+Y)">Gentag</button>
+    <button class="tb" data-act="projects" data-ic="folder" title="Dine projekter i Home Assistant">Projekter</button>
+    <button class="tb" data-act="new" data-ic="new" title="Nyt projekt">Ny</button>
+    <button class="tb" data-act="open" data-ic="open" title="Importér projektfil (.json)">Importér</button>
+    <button class="tb" data-act="save" data-ic="save" title="Hent projektet som fil (.json)">Eksportér</button>
+    <button class="tb" data-act="stl" data-ic="stl" title="Eksportér STL til 3D-print">STL</button>
+  </div><span>FIL</span></div>
+</header>
+
+<style>
+#main{display:grid;grid-template-columns:210px minmax(0,1fr) 290px;min-height:0}
+aside{background:var(--panel);overflow:auto;min-height:0}
+#browser{border-right:1px solid var(--line)}
+#props{border-left:1px solid var(--line)}
+.ph{font-size:11.5px;font-weight:700;color:var(--mute);padding:10px 12px 4px;display:flex;justify-content:space-between;align-items:center}
+.row{display:flex;align-items:center;gap:7px;padding:4px 12px;cursor:pointer;border-left:3px solid transparent}
+.row:hover{background:light-dark(#eef2f5,#232d35)}
+.row.sel{background:var(--sel);border-left-color:var(--acc)}
+.row.bad{color:var(--err)}
+.row.dim{opacity:.45}
+.row svg{width:17px;height:17px;flex:none}
+.row .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.eye{background:none;border:0;padding:2px;opacity:.65;display:grid;place-items:center}
+.eye:hover{opacity:1}
+.eye svg{width:16px;height:16px}
+#vp{position:relative;background:var(--vp);min-height:0;overflow:hidden}
+#cv{display:block;width:100%;height:100%;touch-action:none}
+#views{position:absolute;top:10px;right:10px;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.vb{background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:5px 9px;font-size:12.5px;font-weight:600}
+.vb:hover{border-color:var(--acc)}
+#stat{position:absolute;left:10px;bottom:8px;font-size:12px;color:var(--mute);pointer-events:none}
+#load{position:absolute;inset:0;display:grid;place-items:center;font-size:16px;color:var(--mute);background:var(--vp)}
+#hint{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:var(--bar);color:var(--barink);padding:6px 12px;border-radius:6px;font-size:13px;display:none;max-width:80%}
+#secp{position:absolute;left:10px;top:10px;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:8px 10px;display:none;gap:8px;align-items:center;flex-wrap:wrap;max-width:calc(100% - 20px)}
+#secp label{font-size:12.5px;display:flex;gap:4px;align-items:center}
+#mlabel{position:absolute;background:var(--bar);color:#fff;padding:3px 8px;border-radius:4px;font-size:12.5px;font-weight:600;pointer-events:none;display:none;transform:translate(-50%,-130%);white-space:nowrap}
+#toast{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);background:var(--bar);color:#fff;padding:8px 14px;border-radius:6px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.on{opacity:1}
+.pbody{padding:4px 12px 14px}
+.fld{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:8px;align-items:center;margin:5px 0}
+.fld>span{color:var(--mute);font-size:13px}
+.fld input,.fld select,.pn{width:100%;background:var(--field);border:1px solid var(--line);border-radius:4px;padding:5px 7px;font-size:14px}
+.fld input[type=checkbox]{width:18px;height:18px;justify-self:start;accent-color:var(--acc)}
+.pn{font-weight:600;font-size:15px;margin:4px 0 8px}
+.err{background:light-dark(#fde8e6,#3b1d1a);color:var(--err);border-radius:5px;padding:6px 8px;margin:8px 0;font-size:13px}
+.tip{color:var(--mute);font-size:12.5px;margin:10px 0 0}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.btn{background:var(--field);border:1px solid var(--line);border-radius:5px;padding:6px 10px;font-size:13px;font-weight:600}
+.btn:hover{border-color:var(--acc)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.danger:hover{border-color:var(--err);color:var(--err)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:4px 0}
+.kv span{color:var(--mute)}.kv b{text-align:right;font-weight:600}
+@media(max-width:900px){#main{grid-template-columns:minmax(0,1fr)}#browser{display:none}#props{position:absolute;right:0;top:0;bottom:0;width:280px;z-index:5;box-shadow:-4px 0 18px #0003}#props.hide{display:none}#ptog{display:block!important}}
+#ptog{display:none;position:absolute;right:10px;bottom:10px}
+</style>
+<div id="main">
+  <aside id="browser" aria-label="Browser">
+    <div class="ph">BROWSER</div>
+    <div id="tree"></div>
+  </aside>
+  <div id="vp">
+    <canvas id="cv"></canvas>
+    <div id="views">
+      <button class="vb" data-view="top">Top</button>
+      <button class="vb" data-view="front">Front</button>
+      <button class="vb" data-view="right">Højre</button>
+      <button class="vb" data-view="iso">Iso</button>
+      <button class="vb" data-view="fit">Tilpas</button>
+    </div>
+    <div id="secp">
+      <b style="font-size:13px">Snit</b>
+      <label><input type="radio" name="sax" value="" checked> Ingen</label>
+      <label><input type="radio" name="sax" value="x"> X</label>
+      <label><input type="radio" name="sax" value="y"> Y</label>
+      <label><input type="radio" name="sax" value="z"> Z</label>
+      <input id="spos" type="range" min="0" max="1000" value="500" aria-label="Snitposition" style="width:140px">
+      <label><input id="sflip" type="checkbox"> Vend</label>
+    </div>
+    <div id="hint"></div>
+    <div id="mlabel"></div>
+    <div id="stat"></div>
+    <div id="toast"></div>
+    <button id="ptog" class="vb">Egenskaber</button>
+    <div id="load">Starter 3D-motoren…</div>
+  </div>
+  <aside id="props" aria-label="Egenskaber">
+    <div class="ph">EGENSKABER</div>
+    <div id="pbody" class="pbody"></div>
+  </aside>
+</div>
+
+<style>
+#tl{background:var(--panel);border-top:1px solid var(--line);display:flex;align-items:center;gap:6px;padding:6px 8px;overflow-x:auto}
+.tlb{background:none;border:1px solid var(--line);border-radius:4px;width:30px;height:30px;display:grid;place-items:center;flex:none;font-size:13px}
+.tlb:hover{border-color:var(--acc)}
+#tlf{display:flex;align-items:center;gap:3px;padding:0 6px}
+.tf{position:relative;width:34px;height:34px;border-radius:5px;border:1px solid transparent;background:none;display:grid;place-items:center;flex:none}
+.tf svg{width:22px;height:22px}
+.tf:hover{border-color:var(--line);background:light-dark(#eef2f5,#232d35)}
+.tf.sel{border-color:var(--acc);background:var(--sel)}
+.tf.bad{color:var(--err)}
+.tf.bad::after{content:"";position:absolute;right:3px;top:3px;width:7px;height:7px;border-radius:50%;background:var(--err)}
+.tf.dim{opacity:.35}
+.tf.off{opacity:.45;text-decoration:line-through}
+.mark{width:5px;height:34px;background:var(--acc);border-radius:2px;flex:none;cursor:grab}
+#tlname{font-size:12.5px;color:var(--mute);margin-left:auto;white-space:nowrap;padding-left:8px}
+</style>
+<footer id="tl">
+  <button class="tlb" data-tl="start" title="Til start">⏮</button>
+  <button class="tlb" data-tl="back" title="Ét trin tilbage">◀</button>
+  <button class="tlb" data-tl="fwd" title="Ét trin frem">▶</button>
+  <button class="tlb" data-tl="end" title="Til slut">⏭</button>
+  <div id="tlf"></div>
+  <span id="tlname">Tidslinje</span>
+</footer>
+
+<style>
+#sk{position:fixed;inset:0;background:#0008;display:none;z-index:20;padding:14px}
+#sk.on{display:grid}
+.skw{background:var(--panel);border-radius:10px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;box-shadow:0 10px 40px #0006}
+.skh{background:var(--bar);color:var(--barink);display:flex;gap:6px;align-items:center;padding:6px 10px;flex-wrap:wrap}
+.skh b{font-size:15px;margin-right:6px}
+.skh select,.skh input{background:#121a20;border:1px solid #3b4a57;border-radius:4px;padding:4px 6px;color:#e6ecf1}
+.skh label{font-size:12.5px;color:#a9b7c2;display:flex;gap:5px;align-items:center}
+.skt{display:flex;gap:2px;margin-left:auto;flex-wrap:wrap}
+.skt .tb{min-width:56px}
+.skm{display:grid;grid-template-columns:minmax(0,1fr) 290px;min-height:0}
+#skc{width:100%;height:100%;display:block;background:light-dark(#fff,#0f1418);touch-action:none;cursor:crosshair}
+#skl{border-left:1px solid var(--line);overflow:auto;padding:8px 10px}
+.pc{border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin-bottom:8px;cursor:pointer}
+.pc.sel{border-color:var(--acc);background:var(--sel)}
+.pc header{display:flex;align-items:center;gap:6px;font-weight:600;font-size:13.5px}
+.pc header label{margin-left:auto;font-weight:500;font-size:12.5px;display:flex;gap:4px;align-items:center}
+.pc .g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px;margin-top:6px}
+.pc .g label{font-size:12px;color:var(--mute);display:grid;gap:1px}
+.pc input[type=number]{width:100%;background:var(--field);border:1px solid var(--line);border-radius:4px;padding:4px 6px;font-size:14px}
+.skf{display:flex;gap:8px;align-items:center;padding:8px 12px;border-top:1px solid var(--line)}
+#skstat{color:var(--mute);font-size:12.5px;margin-right:auto}
+@media(max-width:760px){.skm{grid-template-columns:minmax(0,1fr)}#skl{max-height:34vh;border-left:0;border-top:1px solid var(--line)}.skm{grid-template-rows:minmax(0,1fr) auto}}
+#pj{position:fixed;inset:0;background:#0008;display:none;z-index:25;padding:14px}
+#pj.on{display:grid}
+.pjw{background:var(--panel);border-radius:10px;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden;max-width:1100px;width:100%;margin:auto;max-height:100%;height:100%;box-shadow:0 10px 40px #0006}
+.pjh{display:flex;gap:8px;align-items:center;padding:10px 14px;background:var(--bar);color:var(--barink);flex-wrap:wrap}
+.pjh .btn:not(.pri){color:var(--ink)}.pjh b{font-size:17px}.pjh span{color:#8fa0ad;font-size:13px;margin-right:auto}
+#pjl{overflow:auto;padding:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;align-content:start}
+.pjc{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--field);display:grid}
+.pjc.cur{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.pjc .th{aspect-ratio:16/10;background:var(--vp);display:grid;place-items:center;cursor:pointer;border:0;padding:0;width:100%}
+.pjc .th img{width:100%;height:100%;object-fit:cover;display:block}
+.pjc .th svg{width:46px;height:46px;color:var(--mute)}
+.pjc .bd{padding:8px 10px}
+.pjc .bd b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pjc .bd small{color:var(--mute);display:block;font-size:12px}
+.pjc .ac{display:flex;gap:4px;padding:0 10px 10px;flex-wrap:wrap}
+.pjc .ac .btn{padding:4px 8px;font-size:12px}
+.pjmsg{grid-column:1/-1;color:var(--mute);padding:20px;text-align:center}
+#dlg{position:fixed;inset:0;background:#0007;display:none;place-items:center;z-index:30}
+#dlg.on{display:grid}
+#dlg>div{background:var(--panel);border-radius:9px;padding:18px;max-width:380px;box-shadow:0 10px 40px #0006}
+</style>
+<div id="sk" role="dialog" aria-label="Skitse-editor">
+  <div class="skw">
+    <div class="skh">
+      <b id="skname">Skitse</b>
+      <label>Plan <select id="skplane"><option value="XY">XY (top)</option><option value="XZ">XZ (front)</option><option value="YZ">YZ (højre)</option></select></label>
+      <label>Forskydning <input id="skoff" type="number" step="0.5" style="width:70px"></label>
+      <label>Fang <select id="sksnap"><option value="0.1">0,1</option><option value="0.5">0,5</option><option value="1" selected>1</option><option value="5">5</option><option value="0">Fra</option></select></label>
+      <div class="skt">
+        <button class="tb" data-st="select" data-ic="cursor" title="Vælg og flyt (V)">Vælg</button>
+        <button class="tb" data-st="poly" data-ic="line" title="Linje / polygon (L)">Linje</button>
+        <button class="tb" data-st="rect" data-ic="rect" title="Rektangel (R)">Rektangel</button>
+        <button class="tb" data-st="circle" data-ic="circle" title="Cirkel (C)">Cirkel</button>
+        <button class="tb" data-st="polygon" data-ic="hex" title="Polygon (P)">Polygon</button>
+        <button class="tb" data-st="slot" data-ic="slot" title="Langhul (O)">Langhul</button>
+        <button class="tb" data-st="zoom" data-ic="fit" title="Tilpas visning">Tilpas</button>
+      </div>
+    </div>
+    <div class="skm">
+      <canvas id="skc"></canvas>
+      <div id="skl"></div>
+    </div>
+    <div class="skf">
+      <span id="skstat">Træk for at tegne. Højreklik eller mellemklik og træk for at panorere, hjul for zoom.</span>
+      <button class="btn" id="skcancel">Annuller</button>
+      <button class="btn pri" id="skok">Færdig</button>
+    </div>
+  </div>
+</div>
+<div id="dlg"><div><p id="dlgt" style="margin-top:0"></p><div class="acts" style="justify-content:flex-end"><button class="btn" id="dlgno">Annuller</button><button class="btn pri" id="dlgyes">OK</button></div></div></div>
+<div id="pj" role="dialog" aria-label="Projekter">
+  <div class="pjw">
+    <div class="pjh"><b>Projekter</b><span id="pjinfo"></span><button class="btn pri" id="pjnew">+ Nyt projekt</button><button class="btn" id="pjimp">Importér fil</button><button class="btn" id="pjclose" aria-label="Luk">✕</button></div>
+    <div id="pjl"></div>
+  </div>
+</div>
+<input type="file" id="fopen" accept=".json,application/json" hidden>
+
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {toCreasedNormals} from 'three/addons/utils/BufferGeometryUtils.js';
+import Module from 'manifold';
+{
+/* ---------- ikoner ---------- */
+const I={
+ sketch:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 17l3-1 7-7-2-2-7 7z"/>',
+ extrude:'<path d="M4 15l8 4 8-4M4 15l8-4 8 4"/><path d="M12 11V3m-3 3 3-3 3 3"/>',
+ revolve:'<ellipse cx="12" cy="13" rx="8" ry="4"/><path d="M12 3v10M17 6l3 3-4 1"/>',
+ box:'<path d="M12 3l8 4v10l-8 4-8-4V7z"/><path d="M4 7l8 4 8-4M12 11v10"/>',
+ cyl:'<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3 3 7 3s7-1.3 7-3V6"/>',
+ sphere:'<circle cx="12" cy="12" r="8"/><ellipse cx="12" cy="12" rx="8" ry="3"/>',
+ hole:'<path d="M3 9l9-4 9 4-9 4z"/><ellipse cx="12" cy="9" rx="3" ry="1.4"/><path d="M9 9v8M15 9v8M3 9v6l9 4 9-4V9"/>',
+ pattern:'<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/>',
+ cpattern:'<circle cx="12" cy="4.5" r="2.5"/><circle cx="19.5" cy="12" r="2.5"/><circle cx="12" cy="19.5" r="2.5"/><circle cx="4.5" cy="12" r="2.5"/>',
+ fillet:'<path d="M4 20V11a7 7 0 017-7h9"/><path d="M4 4h3M17 20h3" opacity=".5"/>',
+ chamfer:'<path d="M4 20V10l6-6h10"/><path d="M4 4h3M17 20h3" opacity=".5"/>',
+ mirror:'<path d="M12 2v20" stroke-dasharray="2 2"/><path d="M9 6L3 18h6zM15 6l6 12h-6z"/>',
+ section:'<path d="M12 3l8 4v10l-8 4-8-4V7z"/><path d="M2 12h20" stroke="#ff7a1a"/>',
+ measure:'<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>',
+ fit:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><rect x="9" y="9" width="6" height="6"/>',
+ undo:'<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>',
+ redo:'<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/>',
+ new:'<path d="M6 2h8l5 5v15H6z"/><path d="M14 2v5h5M12 11v7M8.5 14.5h7"/>',
+ open:'<path d="M12 3v10m-4-4 4 4 4-4"/><path d="M4 15v5h16v-5"/>',
+ folder:'<path d="M3 6h6l2 2h10v11H3z"/><path d="M3 10h18"/>',
+ save:'<path d="M12 14V4m-4 4 4-4 4 4"/><path d="M4 15v5h16v-5"/>',
+ stl:'<path d="M12 3l8 4v10l-8 4-8-4V7z"/><path d="M12 9v7m-3-3 3 3 3-3"/>',
+ cursor:'<path d="M5 3l14 8-6 1.5L10 19z"/>',
+ line:'<path d="M4 19L10 6l5 9 5-11"/><circle cx="4" cy="19" r="1.5"/><circle cx="20" cy="4" r="1.5"/>',
+ rect:'<rect x="4" y="6" width="16" height="12"/>',
+ circle:'<circle cx="12" cy="12" r="8"/><path d="M12 12h8"/>',
+ hex:'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/>',
+ slot:'<rect x="3" y="8" width="18" height="8" rx="4"/>',
+ eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+ eyeoff:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" opacity=".35"/><path d="M4 20L20 4"/>',
+ body:'<path d="M12 3l8 4v10l-8 4-8-4V7z" fill="currentColor" fill-opacity=".25"/>',
+ origin:'<path d="M12 12h9M12 12V3M12 12l-7 7"/>'
+};
+const ic=(n,s='')=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" ${s}>${I[n]||''}</svg>`;
+document.querySelectorAll('[data-ic]').forEach(b=>b.insertAdjacentHTML('afterbegin',ic(b.dataset.ic)));
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(n,d=1)=>(Math.round(n*10**d)/10**d).toLocaleString('da-DK',{maximumFractionDigits:d});
+const uid=()=>Math.random().toString(36).slice(2,9);
+let toastT;
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on'),2200);}
+function ask(t){return new Promise(r=>{$('dlgt').textContent=t;$('dlg').classList.add('on');const done=v=>{$('dlg').classList.remove('on');$('dlgyes').onclick=$('dlgno').onclick=null;r(v)};$('dlgyes').onclick=()=>done(true);$('dlgno').onclick=()=>done(false);});}
+
+/* ---------- datamodel ---------- */
+const OPS=[['join','Tilføj'],['cut','Skær væk'],['intersect','Behold fælles']];
+const PLANES=[['XY','XY (top)'],['XZ','XZ (front)'],['YZ','YZ (højre)']];
+const AX=[['z','Z'],['x','X'],['y','Y']];
+const TYPES={
+ sketch:{label:'Skitse',ic:'sketch',f:[['plane','Plan','sel',PLANES],['offset','Forskydning (mm)','num']],tip:'Dobbeltklik på skitsen i tidslinjen eller tryk "Rediger skitse" for at tegne.'},
+ extrude:{label:'Ekstrudering',ic:'extrude',f:[['sketch','Skitse','sk'],['dist','Afstand (mm)','num'],['dir','Retning','sel',[['normal','Fremad'],['reverse','Bagud'],['sym','Symmetrisk']]],['op','Handling','sel',OPS]],tip:'Negativ afstand vender retningen. "Skær væk" laver udsparinger.'},
+ revolve:{label:'Drejning',ic:'revolve',f:[['sketch','Skitse','sk'],['angle','Vinkel (°)','num'],['op','Handling','sel',OPS]],tip:'Profilen drejes om skitsens lodrette akse (den grønne). Tegn profilen til højre for aksen.'},
+ box:{label:'Kasse',ic:'box',f:[['x','X','num'],['y','Y','num'],['z','Z','num'],['w','Bredde X','num'],['d','Dybde Y','num'],['h','Højde Z','num'],['center','Centreret om punkt','chk'],['op','Handling','sel',OPS]]},
+ cyl:{label:'Cylinder',ic:'cyl',f:[['x','X','num'],['y','Y','num'],['z','Z','num'],['d','Diameter bund','num'],['d2','Diameter top','num'],['h','Højde','num'],['axis','Akse','sel',AX],['op','Handling','sel',OPS]],tip:'Sæt en anden topdiameter for at lave en kegle.'},
+ sphere:{label:'Kugle',ic:'sphere',f:[['x','X','num'],['y','Y','num'],['z','Z','num'],['d','Diameter','num'],['op','Handling','sel',OPS]]},
+ hole:{label:'Hul',ic:'hole',f:[['plane','Plan','sel',PLANES],['offset','Start (højde)','num'],['u','Position 1','num'],['v','Position 2','num'],['d','Diameter','num'],['depth','Dybde','num'],['through','Gennem alt','chk'],['csk','Forsænkning Ø (0 = ingen)','num'],['cb','Undersænkning Ø (0 = ingen)','num'],['cbd','Undersænkning dybde','num']],tip:'Hullet bores fra "Start" og ind i emnet. Forsænkning er til undersænkede skruer (90°).'},
+ pattern:{label:'Mønster',ic:'pattern',f:[['ref','Feature','ft'],['nx','Antal 1. retning','int'],['dx','Afstand X','num'],['ny','Antal 2. retning','int'],['dy','Afstand Y','num']],tip:'Gentager en feature (fx et hul) i et gitter langs X og Y.'},
+ cpattern:{label:'Cirk. mønster',ic:'cpattern',f:[['ref','Feature','ft'],['count','Antal','int'],['angle','Samlet vinkel (°)','num'],['axis','Akse','sel',AX],['cx','Centrum 1','num'],['cy','Centrum 2','num']],tip:'Gentager en feature rundt om en akse. 360° fordeler dem jævnt.'},
+ fillet:{label:'Kantbehandling',ic:'fillet',f:[['ref','Feature','fr'],['kind','Type','sel',[['round','Afrunding'],['chamfer','Affasning']]],['size','Størrelse (mm)','num'],['top','Topkanter','chk'],['bottom','Bundkanter','chk'],['vertical','Lodrette hjørner','chk']],tip:'Virker på ekstruderinger, kasser og lige cylindre. "Top" er enden i ekstruderingens retning. Bruges den på en skær-væk-feature, bliver lommens kanter runde.'},
+ mirror:{label:'Spejling',ic:'mirror',f:[['plane','Spejlplan','sel',PLANES],['offset','Planets position','num']],tip:'Spejler hele kroppen og lægger den sammen med originalen.'}
+};
+const DEF={
+ sketch:{plane:'XY',offset:0,profiles:[]},extrude:{sketch:'',dist:10,dir:'normal',op:'join'},revolve:{sketch:'',angle:360,op:'join'},
+ box:{x:0,y:0,z:0,w:40,d:30,h:20,center:true,op:'join'},cyl:{x:0,y:0,z:0,d:20,d2:20,h:30,axis:'z',op:'join'},sphere:{x:0,y:0,z:0,d:30,op:'join'},
+ hole:{plane:'XY',offset:10,u:0,v:0,d:5,depth:10,through:true,csk:0,cb:0,cbd:3},pattern:{ref:'',nx:3,dx:15,ny:1,dy:15},
+ cpattern:{ref:'',count:6,angle:360,axis:'z',cx:0,cy:0},fillet:{ref:'',kind:'round',size:2,top:true,bottom:false,vertical:false},mirror:{plane:'YZ',offset:0}
+};
+const TOOLTYPES=['extrude','revolve','box','cyl','sphere','hole'];
+const FILLETABLE=['extrude','box','cyl'];
+
+function demo(){
+ const f=[
+  {id:'s1',type:'sketch',name:'Bundplade',plane:'XY',offset:0,profiles:[{type:'rect',x:0,y:0,w:80,h:50,r:6,a:0}]},
+  {id:'e1',type:'extrude',name:'Ekstrudering1',sketch:'s1',dist:8,dir:'normal',op:'join'},
+  {id:'c1',type:'cyl',name:'Nav',x:0,y:0,z:0,d:26,d2:26,h:30,axis:'z',op:'join'},
+  {id:'h1',type:'hole',name:'Akselhul',plane:'XY',offset:30,u:0,v:0,d:12,depth:30,through:true,csk:0,cb:0,cbd:3},
+  {id:'h2',type:'hole',name:'Skruehul',plane:'XY',offset:8,u:30,v:17,d:5.5,depth:8,through:true,csk:10.5,cb:0,cbd:3},
+  {id:'p1',type:'pattern',name:'Mønster1',ref:'h2',nx:2,dx:-60,ny:2,dy:-34},
+  {id:'s2',type:'sketch',name:'Ribbe',plane:'XZ',offset:0,profiles:[{type:'poly',pts:[[12,8],[25,8],[12,24]]}]},
+  {id:'e2',type:'extrude',name:'Ekstrudering2',sketch:'s2',dist:4,dir:'sym',op:'join'},
+  {id:'cp1',type:'cpattern',name:'Cirk. mønster1',ref:'e2',count:4,angle:360,axis:'z',cx:0,cy:0}
+ ];
+ return {v:1,id:newPid(),name:'Lejebeslag (eksempel)',features:f,rollback:null,quality:'normal',color:'#9fb3c6'};
+}
+const KEY='formvaerk.project.v1';
+const newPid=()=>'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const emptyProject=()=>({v:1,id:newPid(),name:'Uden navn',features:[],rollback:null,quality:'normal',color:'#9fb3c6'});
+function loadLocal(){try{const s=localStorage.getItem(KEY);return s?JSON.parse(s):null}catch(e){return null}}
+function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(P))}catch(e){}}
+
+const MS={on:false,pts:[]};
+let P, sel=null, W=null, last='', undoS=[], redoS=[];
+let R={st:{},cs:{},refs:{},body:null};
+const feat=id=>P.features.find(f=>f.id===id);
+const endIdx=()=>P.rollback==null?P.features.length:Math.min(P.rollback,P.features.length);
+
+function commit(){const now=JSON.stringify(P);if(now===last)return;undoS.push(last);if(undoS.length>80)undoS.shift();redoS=[];last=now;saveLocal();markDirty();}
+function restore(s){P=JSON.parse(s);last=s;if(sel&&!feat(sel))sel=null;saveLocal();markDirty();syncName();rebuild();renderProps();}
+function undo(){if(!undoS.length)return toast('Intet at fortryde');redoS.push(last);restore(undoS.pop());}
+function redo(){if(!redoS.length)return toast('Intet at gentage');undoS.push(last);restore(redoS.pop());}
+
+/* ---------- geometri ---------- */
+let garb=[];
+const G=o=>{garb.push(o);return o};
+function gc(){for(const o of garb){try{o.delete()}catch(e){}}garb=[];}
+function seg(r){const L={low:1.6,normal:0.7,high:0.3}[P.quality]||0.7;return Math.max(16,Math.min(192,Math.round(2*Math.PI*Math.abs(r)/L)));}
+const N=v=>{v=+v;return isFinite(v)?v:0};
+
+function profileCS(p){
+ const C=W.CrossSection, x=N(p.x), y=N(p.y);
+ switch(p.type){
+  case 'rect':{const w=Math.abs(N(p.w)),h=Math.abs(N(p.h));if(!(w>0&&h>0))return null;const r=Math.max(0,Math.min(N(p.r),w/2-0.001,h/2-0.001));
+   let c=r>0.01?G(G(C.square([w-2*r,h-2*r],true)).offset(r,'Round',2,seg(r))):G(C.square([w,h],true));if(N(p.a))c=G(c.rotate(N(p.a)));return G(c.translate([x,y]));}
+  case 'circle':{const d=Math.abs(N(p.d));if(!(d>0))return null;return G(G(C.circle(d/2,seg(d/2))).translate([x,y]));}
+  case 'polygon':{const d=Math.abs(N(p.d)),n=Math.max(3,Math.round(N(p.n)||6));if(!(d>0))return null;return G(G(G(C.circle(d/2,n)).rotate(N(p.a))).translate([x,y]));}
+  case 'slot':{const L=Math.abs(N(p.len)),w=Math.abs(N(p.w));if(!(w>0))return null;const s=seg(w/2);
+   return G(G(G(G(C.hull([G(C.circle(w/2,s)),G(G(C.circle(w/2,s)).translate([L,0]))])).translate([-L/2,0])).rotate(N(p.a))).translate([x,y]));}
+  case 'poly':{if(!p.pts||p.pts.length<3)return null;return G(new C([p.pts.map(q=>[N(q[0]),N(q[1])])],'NonZero'));}
+ }
+ return null;
+}
+function sketchCS(profiles){
+ let s=null,h=null;
+ for(const p of profiles){const c=profileCS(p);if(!c)continue;if(p.hole)h=h?G(h.add(c)):c;else s=s?G(s.add(c)):c;}
+ if(!s)return null;
+ return h?G(s.subtract(h)):s;
+}
+function planeXf(m,plane,off){m=G(m.translate([0,0,N(off)]));if(plane==='XZ')m=G(m.rotate([90,0,0]));else if(plane==='YZ')m=G(m.rotate([90,0,90]));return m;}
+function p2w(plane,u,v,off){return plane==='XY'?[u,v,off]:plane==='XZ'?[u,-off,v]:[off,u,v];}
+function axisRot(axis,deg){return axis==='x'?[deg,0,0]:axis==='y'?[0,deg,0]:[0,0,deg];}
+function apply(body,tool,op){
+ if(!body)return op==='join'?tool:null;
+ if(op==='cut')return G(body.subtract(tool));
+ if(op==='intersect')return G(body.intersect(tool));
+ return G(body.add(tool));
+}
+function projectBody(body,plane){let m=body;if(plane==='XZ')m=G(m.rotate([-90,0,0]));else if(plane==='YZ')m=G(G(m.rotate([0,0,-90])).rotate([-90,0,0]));return G(m.project()).toPolygons();}
+
+function edgeMods(fid){
+ let m=null;const end=endIdx();
+ P.features.forEach((x,i)=>{if(i>=end||x.off||x.type!=='fillet'||x.ref!==fid)return;const r=Math.abs(N(x.size));if(!(r>0))return;m=m||{};const v={r,t:x.kind};if(x.top)m.top=v;if(x.bottom)m.bot=v;if(x.vertical)m.v=v;});
+ return m;
+}
+function vertRound(cs,v){
+ if(!v)return cs;const r=v.r,j=v.t==='chamfer'?'Square':'Round',s=seg(r);
+ let c=G(G(cs.offset(-r,j,2,s)).offset(r,j,2,s));c=G(G(c.offset(r,j,2,s)).offset(-r,j,2,s));
+ if(c.isEmpty())throw new Error('Afrundingen er for stor til formen');return c;
+}
+// Afrunding/affasning af top- og bundkanter: profilen ekstruderes i lag, og hvert lag skubbes
+// indad langs hjørnernes vinkelhalveringslinje, så siden følger en kvartcirkel (eller en ret linje).
+function bandPts(e,bottom){
+ if(!e)return [];const r=e.r,n=e.t==='chamfer'?1:Math.max(4,Math.round(seg(r)/4)),o=[];
+ for(let k=0;k<=n;k++){const f=Math.PI/2*k/n;o.push(e.t==='chamfer'?[r*k/n,r*(1-k/n)]:[r-r*Math.cos(f),r-r*Math.sin(f)]);}
+ return bottom?o:o.reverse();
+}
+function roundedExtrude(cs,h,mods){
+ if(!mods)return G(cs.extrude(h));
+ const rt=mods.top?mods.top.r:0,rb=mods.bot?mods.bot.r:0;
+ if(rt+rb>h+1e-9)throw new Error('Afrunding/affasning er større end højden');
+ cs=vertRound(cs,mods.v);
+ if(!rt&&!rb)return G(cs.extrude(h));
+ const L=[];
+ if(rb)for(const [z,d] of bandPts(mods.bot,true))L.push([z,d]);else L.push([0,0]);
+ if(rt)for(const [z,d] of bandPts(mods.top,false))L.push([h-z,d]);else L.push([h,0]);
+ const Z=[];for(const q of L){if(Z.length&&Math.abs(Z[Z.length-1][0]-q[0])<1e-9){Z[Z.length-1][1]=Math.max(Z[Z.length-1][1],q[1]);continue;}Z.push(q);}
+ const N=Z.length-1;
+ const key=(x,y)=>Math.round(x*1e5)+','+Math.round(y*1e5),mit=new Map();
+ for(const poly of cs.toPolygons()){
+  const n=poly.length;if(n<3)continue;const nr=[];
+  for(let i=0;i<n;i++){const a=poly[i],b=poly[(i+1)%n],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;nr.push([-dy/l,dx/l]);}
+  for(let i=0;i<n;i++){const p=nr[(i-1+n)%n],c=nr[i],d=Math.max(0.2,1+p[0]*c[0]+p[1]*c[1]);mit.set(key(poly[i][0],poly[i][1]),[(p[0]+c[0])/d,(p[1]+c[1])/d]);}
+ }
+ let miss=0;
+ const m=G(G(cs.extrude(1,N-1)).warp(v=>{const k=Math.max(0,Math.min(N,Math.round(v[2]*N)));const [z,d]=Z[k];const mv=mit.get(key(v[0],v[1]));if(mv&&d){v[0]+=mv[0]*d;v[1]+=mv[1]*d;}else if(!mv)miss++;v[2]=z;}));
+ if(m.isEmpty()||!(m.volume()>0))throw new Error('Afrundingen er for stor til formen');
+ return G(m.simplify(1e-3));
+}
+function makeTool(f,body){
+ const M=W.Manifold;
+ switch(f.type){
+  case 'extrude':case 'revolve':{
+   const sk=feat(f.sketch);if(!sk||sk.type!=='sketch')throw new Error('Vælg en skitse');
+   const cs=R.cs[sk.id];if(!cs)throw new Error('Skitsen har ingen lukkede profiler (eller er efter denne feature)');
+   if(f.type==='extrude'){
+    const d=N(f.dist);if(!d)throw new Error('Afstanden må ikke være 0');const a=Math.abs(d);
+    let m=roundedExtrude(cs,a,edgeMods(f.id));const rev=(f.dir==='reverse')!==(d<0);
+    if(f.dir==='sym')m=G(m.translate([0,0,-a/2]));else if(rev)m=G(m.translate([0,0,-a]));
+    return planeXf(m,sk.plane,sk.offset);
+   }
+   const ang=Math.max(-360,Math.min(360,N(f.angle)||360));const b=cs.bounds();
+   let m=G(cs.revolve(Math.max(8,Math.round(seg(Math.max(Math.abs(b.max[0]),1))*Math.abs(ang)/360)),Math.abs(ang)));
+   if(m.isEmpty())throw new Error('Profilen skal ligge til højre for den grønne akse');
+   if(ang<0)m=G(m.mirror([0,1,0]));
+   m=G(m.rotate([-90,0,0]));return planeXf(m,sk.plane,sk.offset);
+  }
+  case 'box':{const w=Math.abs(N(f.w)),d=Math.abs(N(f.d)),h=Math.abs(N(f.h));if(!(w&&d&&h))throw new Error('Mål skal være større end 0');const em=edgeMods(f.id);
+   if(!em)return G(G(M.cube([w,d,h],!!f.center)).translate([N(f.x),N(f.y),N(f.z)]));
+   let m=roundedExtrude(G(W.CrossSection.square([w,d],!!f.center)),h,em);if(f.center)m=G(m.translate([0,0,-h/2]));return G(m.translate([N(f.x),N(f.y),N(f.z)]));}
+  case 'cyl':{const r1=Math.abs(N(f.d))/2,r2=Math.abs(N(f.d2===''||f.d2==null?f.d:f.d2))/2,h=Math.abs(N(f.h));if(!h||(!r1&&!r2))throw new Error('Mål skal være større end 0');
+   const em=edgeMods(f.id);if(em&&Math.abs(r1-r2)>1e-9)throw new Error('Afrunding virker kun på lige cylindre (samme diameter top og bund)');
+   let m=em?roundedExtrude(G(W.CrossSection.circle(r1,seg(r1))),h,{top:em.top,bot:em.bot}):G(M.cylinder(h,r1,r2,seg(Math.max(r1,r2))));if(f.axis==='x')m=G(m.rotate([0,90,0]));else if(f.axis==='y')m=G(m.rotate([-90,0,0]));return G(m.translate([N(f.x),N(f.y),N(f.z)]));}
+  case 'sphere':{const r=Math.abs(N(f.d))/2;if(!r)throw new Error('Diameter skal være større end 0');return G(G(M.sphere(r,seg(r))).translate([N(f.x),N(f.y),N(f.z)]));}
+  case 'hole':{
+   const r=Math.abs(N(f.d))/2;if(!r)throw new Error('Diameter skal være større end 0');
+   const off=N(f.offset),dep=f.through?(body?(()=>{const b=body.boundingBox();return Math.hypot(b.max[0]-b.min[0],b.max[1]-b.min[1],b.max[2]-b.min[2])*2+2})():100):Math.abs(N(f.depth));if(!dep)throw new Error('Dybde skal være større end 0');
+   const s=seg(Math.max(r,N(f.csk)/2,N(f.cb)/2));
+   let m=G(G(M.cylinder(dep+0.05,r,r,s)).translate([0,0,-dep]));
+   const ck=Math.abs(N(f.csk))/2;if(ck>r){const hc=ck-r;m=G(m.add(G(G(M.cylinder(hc+0.05,r,ck+0.05,s)).translate([0,0,-hc]))));}
+   const cb=Math.abs(N(f.cb))/2,cbd=Math.abs(N(f.cbd));if(cb>r&&cbd>0){m=G(m.add(G(G(M.cylinder(cbd+0.05,cb,cb,s)).translate([0,0,-cbd]))));}
+   m=G(m.translate([N(f.u),N(f.v),0]));return planeXf(m,f.plane,off);
+  }
+ }
+ return null;
+}
+
+/* ---------- genopbygning ---------- */
+let rbT=0;
+function schedule(){clearTimeout(rbT);rbT=setTimeout(rebuild,40);}
+function rebuild(){
+ if(!W)return;
+ const t0=performance.now();
+ const st={},cs={},refs={},tools={};let body=null,ghost=null;R.cs=cs;
+ const end=endIdx();
+ P.features.forEach((f,i)=>{
+  if(i>=end||f.off)return;
+  try{
+   if(f.type==='sketch'){cs[f.id]=sketchCS(f.profiles||[]);if(body)try{refs[f.id]=projectBody(body,f.plane)}catch(e){}st[f.id]=cs[f.id]?'ok':'Skitsen er tom';if(!cs[f.id])st[f.id]='tom';return;}
+   if(f.type==='pattern'||f.type==='cpattern'){
+    const t=tools[f.ref];if(!t)throw new Error('Vælg en feature at gentage (hul, ekstrudering …)');
+    const copies=[];
+    if(f.type==='pattern'){const nx=Math.max(1,Math.round(N(f.nx))),ny=Math.max(1,Math.round(N(f.ny)));if(nx*ny>400)throw new Error('For mange kopier (maks 400)');
+     for(let a=0;a<nx;a++)for(let b=0;b<ny;b++){if(!a&&!b)continue;copies.push(G(t.tool.translate([a*N(f.dx),b*N(f.dy),0])));}}
+    else{const n=Math.max(1,Math.round(N(f.count)));if(n>400)throw new Error('For mange kopier (maks 400)');const ang=N(f.angle)||360;const step=Math.abs(Math.abs(ang)-360)<1e-6?ang/n:ang/Math.max(1,n-1);
+     const c=f.axis==='x'?[0,N(f.cx),N(f.cy)]:f.axis==='y'?[N(f.cx),0,N(f.cy)]:[N(f.cx),N(f.cy),0];
+     for(let k=1;k<n;k++)copies.push(G(G(G(t.tool.translate(c.map(v=>-v))).rotate(axisRot(f.axis,step*k))).translate(c)));}
+    let u=null;for(const c of copies){body=apply(body,c,t.op);u=u?G(u.add(c)):c;}
+    if(f.id===sel)ghost=u;
+    st[f.id]='ok';return;
+   }
+   if(f.type==='fillet'){const t=feat(f.ref);if(!t||!FILLETABLE.includes(t.type))throw new Error('Vælg en ekstrudering, kasse eller cylinder');if(!(N(f.size)>0))throw new Error('Størrelsen skal være større end 0');if(!f.top&&!f.bottom&&!f.vertical)throw new Error('Vælg hvilke kanter');
+    if(P.features.indexOf(t)>i)throw new Error('Featuren skal ligge før i tidslinjen');const ts=st[t.id];if(ts&&ts!=='ok')throw new Error(t.name+': '+ts);if(f.id===sel&&tools[t.id])ghost=tools[t.id].tool;st[f.id]='ok';return;}
+   if(f.type==='mirror'){
+    if(!body)throw new Error('Der er ingen krop at spejle endnu');
+    const n=f.plane==='XY'?[0,0,1]:f.plane==='XZ'?[0,1,0]:[1,0,0],o=N(f.offset);
+    const mm=G(G(G(body.translate(n.map(v=>-v*o))).mirror(n)).translate(n.map(v=>v*o)));
+    body=G(body.add(mm));if(f.id===sel)ghost=mm;st[f.id]='ok';return;
+   }
+   const tool=makeTool(f,body);if(!tool)throw new Error('Ukendt feature');
+   tools[f.id]={tool,op:f.op||'cut'};
+   if(f.type==='hole'){tools[f.id].op='cut';if(!body)throw new Error('Der er intet at bore i endnu');}
+   const before=body;body=apply(body,tool,tools[f.id].op);
+   if(f.id===sel)ghost=tool;
+   st[f.id]=(tools[f.id].op!=='join'&&!before)?'Der er ingen krop at skære i endnu':'ok';
+  }catch(e){st[f.id]=String(e&&e.message||e);}
+ });
+ R.st=st;R.refs=refs;
+ // sketch outlines
+ const skl=[];
+ P.features.forEach((f,i)=>{if(f.type!=='sketch'||i>=end||f.off||!cs[f.id])return;if(f.show===false&&f.id!==sel)return;skl.push({pl:cs[f.id].toPolygons(),f,hl:f.id===sel});});
+ let mesh=null,info=null,gmesh=null;
+ if(body&&!body.isEmpty()){mesh=body.getMesh();const bb=body.boundingBox();info={vol:body.volume(),bb,tri:body.numTri()};}
+ if(ghost&&!ghost.isEmpty())gmesh=ghost.getMesh();
+ gc();
+ R.info=info;R.ms=performance.now()-t0;
+ setBody(mesh);setGhost(gmesh);setSketchLines(skl);
+ renderTree();renderTimeline();updateStat();
+ if(!sel)renderProps();else refreshErr();
+ if(SK.open)skDraw();
+}
+
+/* ---------- three.js ---------- */
+const cv=$('cv'),vp=$('vp');
+const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.localClippingEnabled=true;
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(35,1,0.5,50000);camera.up.set(0,0,1);camera.position.set(150,-190,130);
+const controls=new OrbitControls(camera,cv);controls.enableDamping=true;controls.dampingFactor=0.12;controls.screenSpacePanning=true;
+scene.add(new THREE.HemisphereLight(0xffffff,0x8a96a3,1.6));
+const key=new THREE.DirectionalLight(0xffffff,1.6);key.position.set(0.5,-0.4,1);camera.add(key);scene.add(camera);
+const grid=new THREE.GridHelper(400,40,0x8494a3,0xb8c3cc);grid.rotation.x=Math.PI/2;grid.material.transparent=true;grid.material.opacity=0.55;scene.add(grid);
+const fine=new THREE.GridHelper(400,400,0xc9d2d9,0xc9d2d9);fine.rotation.x=Math.PI/2;fine.material.transparent=true;fine.material.opacity=0.25;scene.add(fine);
+function axisLine(a,b,c){const g=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a),new THREE.Vector3(...b)]);const l=new THREE.Line(g,new THREE.LineBasicMaterial({color:c}));scene.add(l);return l;}
+const axes=[axisLine([0,0,0],[200,0,0],0xd33a2c),axisLine([0,0,0],[0,200,0],0x2e9b46),axisLine([0,0,0],[0,0,120],0x2f6fd6)];
+const origin=new THREE.Group();scene.add(origin);origin.visible=false;
+[[0,0,0,0x2f6fd6],[Math.PI/2,0,0,0x2e9b46],[0,Math.PI/2,0,0xd33a2c]].forEach(([rx,ry,rz,c])=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(120,120),new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:0.08,side:THREE.DoubleSide,depthWrite:false}));m.rotation.set(rx,ry,rz);origin.add(m);});
+const clip=new THREE.Plane(new THREE.Vector3(-1,0,0),0);
+const matBody=new THREE.MeshStandardMaterial({color:0x9fb3c6,metalness:0.15,roughness:0.55,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
+const matBack=new THREE.MeshBasicMaterial({color:0xff7a1a,side:THREE.BackSide});
+const matEdge=new THREE.LineBasicMaterial({color:0x26323c});
+const bodyG=new THREE.Group();scene.add(bodyG);
+let bodyMesh=null,lastMesh=null,bodyVisible=true;
+function geomFrom(mesh){
+ const np=mesh.numProp,vp=mesh.vertProperties,n=vp.length/np;let pos;
+ if(np===3)pos=new Float32Array(vp);else{pos=new Float32Array(n*3);for(let i=0;i<n;i++){pos[i*3]=vp[i*np];pos[i*3+1]=vp[i*np+1];pos[i*3+2]=vp[i*np+2];}}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setIndex(new THREE.BufferAttribute(new Uint32Array(mesh.triVerts),1));return g;
+}
+function disposeGroup(g){g.traverse(o=>{if(o.geometry)o.geometry.dispose();});g.clear();}
+function setBody(mesh){
+ disposeGroup(bodyG);bodyMesh=null;lastMesh=null;
+ if(!mesh)return dirty();
+ const g=geomFrom(mesh);lastMesh={pos:g.attributes.position.array,idx:g.index.array};
+ const sm=toCreasedNormals(g,Math.PI/7);
+ bodyMesh=new THREE.Mesh(sm,matBody);bodyG.add(bodyMesh);bodyG.add(new THREE.Mesh(sm,matBack));
+ bodyG.add(new THREE.LineSegments(new THREE.EdgesGeometry(g,22),matEdge));g.dispose();
+ bodyG.visible=bodyVisible;matBody.color.set(P.color||'#9fb3c6');dirty();
+}
+const ghostG=new THREE.Group();scene.add(ghostG);
+const matGhost=new THREE.MeshBasicMaterial({color:0xff7a1a,transparent:true,opacity:0.28,depthWrite:false});
+const matGhostE=new THREE.LineBasicMaterial({color:0xff7a1a});
+function setGhost(mesh){disposeGroup(ghostG);if(!mesh)return;const g=geomFrom(mesh);ghostG.add(new THREE.Mesh(g,matGhost));ghostG.add(new THREE.LineSegments(new THREE.EdgesGeometry(g,22),matGhostE));}
+const skG=new THREE.Group();scene.add(skG);
+function setSketchLines(list){
+ disposeGroup(skG);
+ for(const {pl,f,hl} of list){const off=N(f.offset);const mat=new THREE.LineBasicMaterial({color:hl?0xff7a1a:0x1f6fd1});
+  for(const poly of pl){const pts=poly.map(([u,v])=>new THREE.Vector3(...p2w(f.plane,u,v,off)));pts.push(pts[0].clone());skG.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),mat));}}
+}
+let needs=true;const dirty=()=>{needs=true};
+controls.addEventListener('change',dirty);
+function resize(){const w=vp.clientWidth,h=vp.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();dirty();}
+const ro=new ResizeObserver(resize);ro.observe(vp);
+(function loop(){requestAnimationFrame(loop);controls.update();if(needs){needs=false;renderer.render(scene,camera);placeMLabel();}})();
+function bounds(){if(bodyMesh){const b=new THREE.Box3().setFromObject(bodyMesh);if(!b.isEmpty())return b;}return new THREE.Box3(new THREE.Vector3(-50,-50,0),new THREE.Vector3(50,50,40));}
+function view(dir){
+ const b=bounds(),c=b.getCenter(new THREE.Vector3()),r=b.getSize(new THREE.Vector3()).length()/2||50;
+ let d=dir?new THREE.Vector3(...dir).normalize():camera.position.clone().sub(controls.target).normalize();
+ const dist=r/Math.sin(THREE.MathUtils.degToRad(camera.fov/2))*1.05;
+ controls.target.copy(c);camera.position.copy(c).addScaledVector(d,dist);camera.near=Math.max(0.1,dist/500);camera.far=dist*50;camera.updateProjectionMatrix();controls.update();dirty();
+}
+const VIEWS={top:[0,-0.0001,1],front:[0,-1,0],right:[1,0,0],iso:[1,-1.15,0.9]};
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>view(b.dataset.view==='fit'?null:VIEWS[b.dataset.view]));
+
+/* snit */
+let SEC={on:false,ax:'',pos:500,flip:false};
+function applySection(){
+ const planes=SEC.on&&SEC.ax?[clip]:[];
+ [matBody,matBack,matEdge].forEach(m=>{m.clippingPlanes=planes;m.needsUpdate=true;});
+ matBack.visible=!!planes.length;
+ if(planes.length){const b=bounds();const k={x:0,y:1,z:2}[SEC.ax];const lo=b.min.getComponent(k),hi=b.max.getComponent(k);const p=lo+(hi-lo)*SEC.pos/1000;
+  const n=new THREE.Vector3();n.setComponent(k,SEC.flip?1:-1);clip.normal.copy(n);clip.constant=SEC.flip?-p:p;}
+ dirty();
+}
+matBack.visible=false;
+document.querySelectorAll('[name=sax]').forEach(r=>r.onchange=()=>{SEC.ax=r.value;applySection();});
+$('spos').oninput=e=>{SEC.pos=+e.target.value;applySection();};
+$('sflip').onchange=e=>{SEC.flip=e.target.checked;applySection();};
+
+/* mål */
+const mG=new THREE.Group();scene.add(mG);
+const ray=new THREE.Raycaster();
+function pick(ev){if(!bodyMesh)return null;const r=cv.getBoundingClientRect();const p=new THREE.Vector2((ev.clientX-r.left)/r.width*2-1,-(ev.clientY-r.top)/r.height*2+1);ray.setFromCamera(p,camera);const h=ray.intersectObject(bodyMesh,false);return h.length?h[0].point:null;}
+function drawMeasure(){
+ disposeGroup(mG);const s=bounds().getSize(new THREE.Vector3()).length()/180;
+ for(const p of MS.pts){const m=new THREE.Mesh(new THREE.SphereGeometry(Math.max(s,0.4),16,12),new THREE.MeshBasicMaterial({color:0xff7a1a,depthTest:false}));m.position.copy(p);m.renderOrder=9;mG.add(m);}
+ if(MS.pts.length===2){const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints(MS.pts),new THREE.LineBasicMaterial({color:0xff7a1a,depthTest:false}));l.renderOrder=9;mG.add(l);}
+ dirty();
+}
+function placeMLabel(){const e=$('mlabel');if(!MS.on||MS.pts.length<2){e.style.display='none';return;}
+ const [a,b]=MS.pts,m=a.clone().add(b).multiplyScalar(0.5).project(camera);const d=a.distanceTo(b);
+ e.style.display='block';e.style.left=((m.x+1)/2*vp.clientWidth)+'px';e.style.top=((1-m.y)/2*vp.clientHeight)+'px';
+ e.textContent=`${fmt(d,2)} mm   (ΔX ${fmt(Math.abs(b.x-a.x),2)}  ΔY ${fmt(Math.abs(b.y-a.y),2)}  ΔZ ${fmt(Math.abs(b.z-a.z),2)})`;}
+let down=null;
+cv.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};});
+cv.addEventListener('pointerup',e=>{if(!down)return;const moved=Math.hypot(e.clientX-down.x,e.clientY-down.y)>4;down=null;if(moved||e.button!==0)return;
+ if(MS.on){const p=pick(e);if(!p)return;if(MS.pts.length>=2)MS.pts=[];MS.pts.push(p);drawMeasure();hint(MS.pts.length===1?'Klik på punkt 2':'Klik igen for at starte en ny måling');}});
+
+function hint(t){const e=$('hint');e.textContent=t||'';e.style.display=t?'block':'none';}
+
+/* ---------- UI: træ, tidslinje, egenskaber ---------- */
+function rowCls(f,i){const s=R.st[f.id];return [f.id===sel?'sel':'',s&&s!=='ok'&&s!=='tom'?'bad':'',i>=endIdx()||f.off?'dim':''].join(' ');}
+function renderTree(){
+ const end=endIdx();const sks=P.features.map((f,i)=>[f,i]).filter(([f])=>f.type==='sketch');
+ $('tree').innerHTML=`
+ <div class="row" data-tog="origin">${ic('origin')}<span class="nm">Oprindelse</span><button class="eye" data-eye="origin" aria-label="Vis/skjul planer">${ic(origin.visible?'eye':'eyeoff')}</button></div>
+ <div class="ph">KROPPE</div>
+ <div class="row">${ic('body')}<span class="nm">${R.info?'Krop1':'Ingen krop endnu'}</span>${R.info?`<button class="eye" data-eye="body" aria-label="Vis/skjul krop">${ic(bodyVisible?'eye':'eyeoff')}</button>`:''}</div>
+ <div class="ph">SKITSER</div>
+ ${sks.map(([f,i])=>`<div class="row ${rowCls(f,i)}" data-sel="${f.id}">${ic('sketch')}<span class="nm">${esc(f.name)}</span><button class="eye" data-eye="${f.id}" aria-label="Vis/skjul skitse">${ic(f.show===false?'eyeoff':'eye')}</button></div>`).join('')||'<div class="row" style="cursor:default;color:var(--mute)">Ingen skitser</div>'}
+ <div class="ph">FEATURES</div>
+ ${P.features.map((f,i)=>`<div class="row ${rowCls(f,i)}" data-sel="${f.id}">${ic(TYPES[f.type].ic)}<span class="nm">${esc(f.name)}${f.off?' (slået fra)':''}</span></div>`).join('')}`;
+}
+$('tree').onclick=e=>{
+ const eye=e.target.closest('[data-eye]');
+ if(eye){e.stopPropagation();const k=eye.dataset.eye;if(k==='origin')origin.visible=!origin.visible;else if(k==='body'){bodyVisible=!bodyVisible;bodyG.visible=bodyVisible;}else{const f=feat(k);f.show=f.show===false;commit();rebuild();}renderTree();dirty();return;}
+ const r=e.target.closest('[data-sel]');if(r)select(r.dataset.sel);
+};
+$('tree').ondblclick=e=>{const r=e.target.closest('[data-sel]');if(r&&feat(r.dataset.sel)?.type==='sketch')openSketch(feat(r.dataset.sel));};
+function renderTimeline(){
+ const end=endIdx();let h='';
+ P.features.forEach((f,i)=>{if(i===end)h+='<div class="mark" title="Tidslinjemarkør"></div>';
+  const s=R.st[f.id];h+=`<button class="tf ${f.id===sel?'sel':''} ${s&&s!=='ok'&&s!=='tom'?'bad':''} ${i>=end?'dim':''} ${f.off?'off':''}" data-tf="${f.id}" title="${esc(f.name)}${s&&s!=='ok'?' — '+esc(s):''}">${ic(TYPES[f.type].ic)}</button>`;});
+ if(end>=P.features.length)h+='<div class="mark" title="Tidslinjemarkør"></div>';
+ $('tlf').innerHTML=h;
+ $('tlname').textContent=P.features.length?`${end} af ${P.features.length} trin`:'Tidslinjen er tom';
+}
+$('tlf').onclick=e=>{const b=e.target.closest('[data-tf]');if(b)select(b.dataset.tf);};
+$('tlf').ondblclick=e=>{const b=e.target.closest('[data-tf]');const f=b&&feat(b.dataset.tf);if(f?.type==='sketch')openSketch(f);};
+document.querySelectorAll('[data-tl]').forEach(b=>b.onclick=()=>{const n=P.features.length,e=endIdx();const t=b.dataset.tl;
+ let v=t==='start'?0:t==='end'?n:t==='back'?Math.max(0,e-1):Math.min(n,e+1);P.rollback=v>=n?null:v;commit();rebuild();});
+
+function select(id){sel=id;MS.on&&toggleMeasure(false);rebuild();renderProps();if(innerWidth<=900)$('props').classList.remove('hide');}
+function refsFor(f,kind){
+ const i=P.features.indexOf(f);
+ return P.features.slice(0,i).filter(x=>kind==='sk'?x.type==='sketch':kind==='fr'?FILLETABLE.includes(x.type):TOOLTYPES.includes(x.type));
+}
+function fieldHTML(f,[k,l,t,opts]){
+ const v=f[k]??'';
+ if(t==='sel')return `<label class="fld"><span>${l}</span><select data-k="${k}">${opts.map(([a,b])=>`<option value="${a}" ${a===v?'selected':''}>${b}</option>`).join('')}</select></label>`;
+ if(t==='chk')return `<label class="fld"><span>${l}</span><input type="checkbox" data-k="${k}" ${v?'checked':''}></label>`;
+ if(t==='sk'||t==='ft'||t==='fr'){const list=refsFor(f,t);return `<label class="fld"><span>${l}</span><select data-k="${k}"><option value="">— vælg —</option>${list.map(x=>`<option value="${x.id}" ${x.id===v?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>`;}
+ return `<label class="fld"><span>${l}</span><input type="number" step="${t==='int'?1:'any'}" data-k="${k}" value="${esc(v)}"></label>`;
+}
+function renderProps(){
+ const f=sel&&feat(sel),pb=$('pbody');
+ if(!f){
+  const i=R.info;
+  pb.innerHTML=`<p style="margin:4px 0 8px;font-weight:600;font-size:15px">${esc(P.name)}</p>
+  ${i?`<div class="kv"><span>Størrelse</span><b>${fmt(i.bb.max[0]-i.bb.min[0])} × ${fmt(i.bb.max[1]-i.bb.min[1])} × ${fmt(i.bb.max[2]-i.bb.min[2])} mm</b>
+  <span>Volumen</span><b>${fmt(i.vol/1000,2)} cm³</b><span>Vægt i PLA</span><b>${fmt(i.vol/1000*1.24,1)} g</b><span>Vægt i PETG</span><b>${fmt(i.vol/1000*1.27,1)} g</b><span>Vægt i aluminium</span><b>${fmt(i.vol/1000*2.7,0)} g</b><span>Trekanter</span><b>${i.tri.toLocaleString('da-DK')}</b></div>`:'<p class="tip">Ingen krop endnu. Start med en skitse eller en kasse.</p>'}
+  <div class="ph" style="padding-left:0">INDSTILLINGER</div>
+  <label class="fld"><span>Kvalitet (runde flader)</span><select id="pq"><option value="low">Lav (hurtig)</option><option value="normal">Normal</option><option value="high">Høj (til print)</option></select></label>
+  <label class="fld"><span>Farve</span><input type="color" id="pcol" value="${esc(P.color||'#9fb3c6')}" style="height:32px;padding:2px"></label>
+  <p class="tip"><b>Sådan kommer du i gang:</b> Tryk <b>Skitse</b>, tegn en form og tryk Færdig. Så får du en ekstrudering, du kan rette højden på. Klik på et trin i tidslinjen forneden for at ændre det. Alt opdaterer sig selv.</p>
+  <p class="tip"><b>Mus:</b> venstre = rotér, højre = panorér, hjul = zoom.<br><b>Taster:</b> S skitse · E ekstrudér · H hul · M mål · F tilpas · Delete slet · Ctrl+Z fortryd.</p>`;
+  $('pq').value=P.quality||'normal';
+  $('pq').onchange=e=>{P.quality=e.target.value;commit();rebuild();};
+  $('pcol').oninput=e=>{P.color=e.target.value;matBody.color.set(P.color);dirty();};
+  $('pcol').onchange=commit;
+  return;
+ }
+ const T=TYPES[f.type];
+ pb.innerHTML=`<div style="display:flex;align-items:center;gap:6px;color:var(--mute);font-size:12.5px">${ic(T.ic,'width="18" height="18"')} ${T.label}</div>
+ <input class="pn" id="fname" value="${esc(f.name)}" aria-label="Navn">
+ ${T.f.map(x=>fieldHTML(f,x)).join('')}
+ <div id="ferr"></div>
+ ${f.type==='sketch'?`<p class="tip">${(f.profiles||[]).length} profil(er) i skitsen.</p>`:''}
+ <div class="acts">
+  ${f.type==='sketch'?'<button class="btn pri" id="fedit">Rediger skitse</button>':''}
+  <button class="btn" id="fup" title="Flyt tidligere">← Tidligere</button>
+  <button class="btn" id="fdown" title="Flyt senere">Senere →</button>
+  <button class="btn" id="foff">${f.off?'Slå til':'Slå fra'}</button>
+  <button class="btn danger" id="fdel">Slet</button>
+  <button class="btn" id="fdone">Luk</button>
+ </div>
+ ${T.tip?`<p class="tip">${T.tip}</p>`:''}`;
+ refreshErr();
+ $('fname').oninput=e=>{f.name=e.target.value;renderTree();};$('fname').onchange=()=>{commit();renderTimeline();};
+ pb.querySelectorAll('[data-k]').forEach(inp=>{
+  const k=inp.dataset.k;
+  const upd=()=>{f[k]=inp.type==='checkbox'?inp.checked:inp.type==='number'?(inp.value===''?'':+inp.value):inp.value;schedule();};
+  inp.addEventListener('input',upd);inp.addEventListener('change',()=>{upd();commit();});
+ });
+ if($('fedit'))$('fedit').onclick=()=>openSketch(f);
+ $('fup').onclick=()=>moveFeat(f,-1);$('fdown').onclick=()=>moveFeat(f,1);
+ $('foff').onclick=()=>{f.off=!f.off;commit();rebuild();renderProps();};
+ $('fdel').onclick=()=>delFeat(f);
+ $('fdone').onclick=()=>{sel=null;rebuild();renderProps();};
+}
+function refreshErr(){const e=$('ferr');if(!e||!sel)return;const s=R.st[sel];e.innerHTML=s&&s!=='ok'&&s!=='tom'?`<div class="err">${esc(s)}</div>`:(endIdx()<=P.features.findIndex(f=>f.id===sel)?'<div class="err" style="color:var(--mute);background:transparent;padding:0">Denne feature ligger efter tidslinjemarkøren og er ikke med i modellen.</div>':'');}
+function moveFeat(f,d){const a=P.features,i=a.indexOf(f),j=i+d;if(j<0||j>=a.length)return;a.splice(i,1);a.splice(j,0,f);commit();rebuild();}
+function delFeat(f){
+ const users=P.features.filter(x=>x.sketch===f.id||x.ref===f.id).map(x=>x.name);
+ P.features=P.features.filter(x=>x!==f);if(P.rollback!=null&&P.rollback>P.features.length)P.rollback=null;
+ sel=null;commit();rebuild();renderProps();toast(users.length?`Slettet. Bemærk: ${users.join(', ')} brugte den.`:'Slettet');
+}
+function nameFor(type,label){const n=P.features.filter(f=>f.type===type).length+1;return (label||TYPES[type].label)+n;}
+function addFeat(type,extra={}){
+ const lbl=extra._label;delete extra._label;
+ const f={id:uid(),type,name:nameFor(type,lbl),...structuredClone(DEF[type]),...extra};
+ const at=endIdx();P.features.splice(at,0,f);if(P.rollback!=null)P.rollback=at+1;
+ return f;
+}
+function lastOf(types){const a=P.features.slice(0,endIdx());for(let i=a.length-1;i>=0;i--)if(types.includes(a[i].type))return a[i];return null;}
+function create(type){
+ if(type==='sketch'){openSketch(null);return;}
+ const extra={};
+ if(type==='extrude'||type==='revolve'){const s=lastOf(['sketch']);if(!s){toast('Lav en skitse først');openSketch(null);return;}extra.sketch=s.id;if(R.info&&type==='extrude')extra.op='join';}
+ if(type==='pattern'||type==='cpattern'){const t=lastOf(TOOLTYPES);if(!t)return toast('Lav først et hul eller en anden feature at gentage');extra.ref=t.id;}
+ if(type==='hole'&&R.info){extra.offset=Math.round(R.info.bb.max[2]*100)/100;}
+ if(type==='mirror'&&!R.info)return toast('Der er ingen krop at spejle endnu');
+ if(type==='fillet'||type==='chamfer'){const t=lastOf(FILLETABLE);if(!t)return toast('Lav først en ekstrudering, kasse eller cylinder');extra.ref=t.id;extra.kind=type==='fillet'?'round':'chamfer';extra._label=type==='fillet'?'Afrunding':'Affasning';
+  if(R.info){const b=R.info.bb;extra.size=Math.max(0.5,Math.round(Math.min(b.max[0]-b.min[0],b.max[1]-b.min[1],b.max[2]-b.min[2])/8*2)/2);}type='fillet';}
+ const f=addFeat(type,extra);commit();sel=f.id;rebuild();renderProps();
+ if(R.info&&R.st[f.id]==='ok'&&!['hole','pattern','cpattern','mirror'].includes(type)&&P.features.length===1)view(VIEWS.iso);
+}
+
+/* ---------- værktøjslinje ---------- */
+function toggleMeasure(on){MS.on=on;MS.pts=[];drawMeasure();document.querySelector('[data-act=measure]').classList.toggle('on',on);hint(on?'Mål: klik på to punkter på emnet':'');}
+const ACT={
+ undo,redo,
+ fit:()=>view(null),
+ section:()=>{SEC.on=!SEC.on;$('secp').style.display=SEC.on?'flex':'none';document.querySelector('[data-act=section]').classList.toggle('on',SEC.on);if(SEC.on&&!SEC.ax){SEC.ax='x';document.querySelector('[name=sax][value=x]').checked=true;}applySection();},
+ measure:()=>toggleMeasure(!MS.on),
+ new:async()=>{if(!HA&&!await ask('Start et nyt, tomt projekt? Det nuværende forsvinder, hvis du ikke har gemt det som fil.'))return;await flush();setProject(emptyProject(),null,true);toast('Nyt projekt');},
+ projects:()=>openProjects(),
+ open:()=>$('fopen').click(),
+ save:()=>saveFile(safeName()+'.json',JSON.stringify(P,null,1)),
+ stl:()=>{if(!lastMesh)return toast('Der er ingen krop at eksportere');saveFile(safeName()+'.stl',makeSTL());}
+};
+document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{const a=b.dataset.act;if(ACT[a])ACT[a]();else create(a);});
+$('fopen').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;let d;try{d=JSON.parse(await file.text());if(!Array.isArray(d.features))throw 0;}catch(err){return toast('Filen kunne ikke læses som et Formværk-projekt');}
+ await flush();for(const k of ['ejer','ejerNavn','opdateret','opdateretAf','thumb'])delete d[k];d.id=newPid();if(!d.name)d.name=file.name.replace(/\.json$/i,'');
+ setProject(Object.assign({quality:'normal',color:'#9fb3c6',rollback:null},d),null,true);$('pj').classList.remove('on');toast('Importeret: '+file.name);};
+const safeName=()=>(P.name||'model').replace(/[^\p{L}\p{N} _-]/gu,'').trim()||'model';
+function syncName(){$('pname').value=P.name||'';document.title=(P.name?P.name+' – ':'')+'Formværk CAD';}
+$('pname').oninput=e=>{P.name=e.target.value;document.title=P.name+' – Formværk CAD';};$('pname').onchange=()=>{commit();if(!sel)renderProps();};
+async function saveFile(name,data){
+ const blob=new Blob([data],{type:name.endsWith('.json')?'application/json':'model/stl'});
+ if(/iPhone|iPad|iPod/.test(navigator.userAgent)&&navigator.canShare){try{const f=new File([blob],name,{type:blob.type});if(navigator.canShare({files:[f]})){await navigator.share({files:[f]});return;}}catch(e){if(e&&e.name==='AbortError')return;}}
+ const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Henter '+name);
+}
+function makeSTL(){
+ const {pos,idx}=lastMesh,n=idx.length/3,buf=new ArrayBuffer(84+50*n),dv=new DataView(buf);
+ const hdr='Formvaerk CAD STL';for(let i=0;i<hdr.length;i++)dv.setUint8(i,hdr.charCodeAt(i));dv.setUint32(80,n,true);
+ let o=84;const A=new THREE.Vector3(),B=new THREE.Vector3(),C=new THREE.Vector3(),nn=new THREE.Vector3(),t=new THREE.Vector3();
+ for(let i=0;i<n;i++){A.fromArray(pos,idx[i*3]*3);B.fromArray(pos,idx[i*3+1]*3);C.fromArray(pos,idx[i*3+2]*3);nn.subVectors(B,A).cross(t.subVectors(C,A)).normalize();
+  for(const v of [nn,A,B,C]){dv.setFloat32(o,v.x,true);dv.setFloat32(o+4,v.y,true);dv.setFloat32(o+8,v.z,true);o+=12;}o+=2;}
+ return buf;
+}
+function updateStat(){const i=R.info;$('stat').textContent=(i?`${fmt(i.bb.max[0]-i.bb.min[0])} × ${fmt(i.bb.max[1]-i.bb.min[1])} × ${fmt(i.bb.max[2]-i.bb.min[2])} mm · ${fmt(i.vol/1000,2)} cm³ · `:'')+`beregnet på ${Math.round(R.ms)} ms`;}
+$('ptog').onclick=()=>$('props').classList.toggle('hide');
+
+document.addEventListener('keydown',e=>{
+ if(SK.open)return skKey(e);
+ if($('dlg').classList.contains('on'))return;
+ const tag=e.target.tagName;if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA')return;
+ const k=e.key.toLowerCase();
+ if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();e.shiftKey?redo():undo();return;}
+ if((e.ctrlKey||e.metaKey)&&k==='y'){e.preventDefault();redo();return;}
+ if(e.ctrlKey||e.metaKey||e.altKey)return;
+ if(k==='s')create('sketch');else if(k==='e')create('extrude');else if(k==='h')create('hole');else if(k==='m')toggleMeasure(!MS.on);else if(k==='f')view(null);
+ else if((k==='delete'||k==='backspace')&&sel){e.preventDefault();delFeat(feat(sel));}
+ else if(k==='escape'){if(MS.on)toggleMeasure(false);else if(sel){sel=null;rebuild();renderProps();}}
+});
+
+/* ---------- skitse-editor ---------- */
+const SK={open:false,f:null,isNew:false,profiles:[],sel:-1,tool:'rect',view:{s:4,cx:0,cy:0},draft:null,drag:null,cur:null,pan:null};
+const skc=$('skc'),ctx=skc.getContext('2d');
+const PN={rect:'Rektangel',circle:'Cirkel',polygon:'Polygon',slot:'Langhul',poly:'Linjeprofil'};
+const PF={rect:[['x','Centrum X'],['y','Centrum Y'],['w','Bredde'],['h','Højde'],['r','Hjørneradius'],['a','Vinkel °']],circle:[['x','Centrum X'],['y','Centrum Y'],['d','Diameter']],polygon:[['x','Centrum X'],['y','Centrum Y'],['d','Diameter (hjørner)'],['n','Antal sider'],['a','Vinkel °']],slot:[['x','Centrum X'],['y','Centrum Y'],['len','Længde (c-c)'],['w','Bredde'],['a','Vinkel °']]};
+function openSketch(f){
+ SK.isNew=!f;
+ if(!f){const s=lastOf(['sketch']);f={id:uid(),type:'sketch',name:nameFor('sketch'),plane:s?.plane||'XY',offset:R.info&&(!s||s.plane==='XY')?Math.round(R.info.bb.max[2]*100)/100:0,profiles:[]};}
+ SK.f=f;SK.profiles=structuredClone(f.profiles||[]);SK.sel=-1;SK.draft=null;SK.open=true;
+ $('skname').textContent=f.name;$('skplane').value=f.plane;$('skoff').value=f.offset;
+ $('sk').classList.add('on');setTool(SK.profiles.length?'select':'rect');
+ requestAnimationFrame(()=>{skResize();skFit();renderSkList();});
+}
+function closeSketch(ok){
+ if(ok){
+  const f=SK.f;f.plane=$('skplane').value;f.offset=N($('skoff').value);f.profiles=SK.profiles;
+  if(SK.isNew){const at=endIdx();P.features.splice(at,0,f);if(P.rollback!=null)P.rollback=at+1;
+   if(SK.profiles.length){const ex=addFeat('extrude',{sketch:f.id,dist:10});sel=ex.id;hint('');toast('Skitse oprettet – ret afstanden på ekstruderingen til højre');}else sel=f.id;}
+  commit();
+ }
+ SK.open=false;$('sk').classList.remove('on');rebuild();renderProps();
+}
+$('skok').onclick=()=>closeSketch(true);$('skcancel').onclick=()=>closeSketch(false);
+$('skplane').onchange=()=>{SK.f.plane=$('skplane').value;skDraw();};
+$('skoff').oninput=()=>skDraw();
+document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{if(b.dataset.st==='zoom')return skFit();setTool(b.dataset.st);});
+function setTool(t){SK.tool=t;SK.draft=null;document.querySelectorAll('[data-st]').forEach(b=>b.classList.toggle('on',b.dataset.st===t));
+ skc.style.cursor=t==='select'?'default':'crosshair';
+ $('skstat').textContent={select:'Klik for at vælge, træk for at flytte. Delete sletter.',poly:'Klik punkter. Klik på første punkt (eller Enter) for at lukke. Esc afbryder.',rect:'Træk fra hjørne til hjørne.',circle:'Træk fra centrum og ud.',polygon:'Træk fra centrum og ud (6 sider som standard).',slot:'Træk fra den ene ende til den anden.'}[t]||'';skDraw();}
+function skResize(){const r=skc.getBoundingClientRect(),d=Math.min(devicePixelRatio,2);skc.width=r.width*d;skc.height=r.height*d;ctx.setTransform(d,0,0,d,0,0);skDraw();}
+new ResizeObserver(()=>SK.open&&skResize()).observe(skc);
+const toMM=(px,py)=>{const r=skc.getBoundingClientRect();return [(px-r.width/2)/SK.view.s+SK.view.cx,-(py-r.height/2)/SK.view.s+SK.view.cy];};
+const toPX=(u,v)=>{const r=skc.getBoundingClientRect();return [(u-SK.view.cx)*SK.view.s+r.width/2,-(v-SK.view.cy)*SK.view.s+r.height/2];};
+function snap(p){const s=+$('sksnap').value;if(!s)return p;return p.map(v=>Math.round(v/s)*s);}
+function profPolys(p){const out=profileCS(p)?.toPolygons()||[];return out;}
+function skFit(){
+ const r=skc.getBoundingClientRect();let mn=[-40,-40],mx=[40,40],any=false;
+ const add=pl=>pl.forEach(poly=>poly.forEach(([u,v])=>{if(!any){mn=[u,v];mx=[u,v];any=true;}mn=[Math.min(mn[0],u),Math.min(mn[1],v)];mx=[Math.max(mx[0],u),Math.max(mx[1],v)];}));
+ SK.profiles.forEach(p=>add(profPolys(p)));const ref=R.refs[SK.f.id];if(ref&&SK.f.plane===$('skplane').value)add(ref);gc();
+ if(any){mn=[Math.min(mn[0],0),Math.min(mn[1],0)];mx=[Math.max(mx[0],0),Math.max(mx[1],0)];}
+ const w=Math.max(mx[0]-mn[0],10),h=Math.max(mx[1]-mn[1],10);SK.view.s=Math.max(0.2,Math.min(r.width/w,r.height/h)*0.8);SK.view.cx=(mn[0]+mx[0])/2;SK.view.cy=(mn[1]+mx[1])/2;skDraw();
+}
+function pathPolys(pl){ctx.beginPath();for(const poly of pl){poly.forEach(([u,v],i)=>{const [x,y]=toPX(u,v);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.closePath();}}
+function label(t,u,v,dx=0,dy=0,col='#c95a10'){const [x,y]=toPX(u,v);ctx.font='600 12px Barlow,system-ui';const w=ctx.measureText(t).width+8;ctx.fillStyle=dark()?'#0f1418':'#fff';ctx.fillRect(x+dx-w/2,y+dy-9,w,18);ctx.fillStyle=col;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(t,x+dx,y+dy);}
+const dark=()=>matchMedia('(prefers-color-scheme: dark)').matches&&document.documentElement.dataset.theme!=='light'||document.documentElement.dataset.theme==='dark';
+function skDraw(){
+ if(!SK.open)return;const r=skc.getBoundingClientRect(),W2=r.width,H2=r.height,dk=dark();
+ ctx.clearRect(0,0,W2,H2);
+ // gitter
+ const steps=[0.1,0.5,1,2,5,10,20,50,100,200,500];let st=steps.find(s=>s*SK.view.s>=9)||500;
+ const [u0,v1]=toMM(0,0),[u1,v0]=toMM(W2,H2);
+ for(let pass=0;pass<2;pass++){const s=pass?st*5:st;ctx.strokeStyle=dk?(pass?'#2b3742':'#1b232a'):(pass?'#cfd8df':'#eef2f5');ctx.lineWidth=1;ctx.beginPath();
+  for(let u=Math.ceil(u0/s)*s;u<=u1;u+=s){const [x]=toPX(u,0);ctx.moveTo(Math.round(x)+.5,0);ctx.lineTo(Math.round(x)+.5,H2);}
+  for(let v=Math.ceil(v0/s)*s;v<=v1;v+=s){const [,y]=toPX(0,v);ctx.moveTo(0,Math.round(y)+.5);ctx.lineTo(W2,Math.round(y)+.5);}ctx.stroke();}
+ const [ox,oy]=toPX(0,0);const ax=({XY:['X','Y'],XZ:['X','Z'],YZ:['Y','Z']})[$('skplane').value];
+ const axc={X:'#d33a2c',Y:'#2e9b46',Z:'#2f6fd6'};
+ ctx.lineWidth=1.5;ctx.strokeStyle=axc[ax[0]];ctx.beginPath();ctx.moveTo(0,oy);ctx.lineTo(W2,oy);ctx.stroke();
+ ctx.strokeStyle=axc[ax[1]];ctx.beginPath();ctx.moveTo(ox,0);ctx.lineTo(ox,H2);ctx.stroke();
+ ctx.font='700 13px Barlow,system-ui';ctx.fillStyle=axc[ax[0]];ctx.textAlign='right';ctx.fillText(ax[0],W2-8,oy-8);ctx.fillStyle=axc[ax[1]];ctx.textAlign='left';ctx.fillText(ax[1],ox+8,14);
+ // eksisterende krop (projektion)
+ const ref=R.refs[SK.f.id];
+ if(ref&&SK.f.plane===$('skplane').value){pathPolys(ref);ctx.fillStyle=dk?'#ffffff14':'#1a232b12';ctx.fill('evenodd');ctx.strokeStyle=dk?'#6b7a86':'#9aa7b2';ctx.setLineDash([4,3]);ctx.lineWidth=1;ctx.stroke();ctx.setLineDash([]);}
+ // samlet region
+ const reg=sketchCS(SK.profiles);if(reg){pathPolys(reg.toPolygons());ctx.fillStyle=dk?'#2f6fd640':'#2f6fd626';ctx.fill('evenodd');}
+ SK.profiles.forEach((p,i)=>{const pl=profPolys(p);pathPolys(pl);ctx.lineWidth=i===SK.sel?2.4:1.6;ctx.strokeStyle=i===SK.sel?'#ff7a1a':p.hole?(dk?'#9aa7b2':'#5d6b77'):'#1f6fd1';if(p.hole)ctx.setLineDash([5,3]);ctx.stroke();ctx.setLineDash([]);dims(p,i===SK.sel);});
+ gc();
+ // kladde
+ const d=SK.draft;
+ if(d){ctx.strokeStyle='#ff7a1a';ctx.lineWidth=1.6;ctx.setLineDash([5,4]);
+  if(d.type==='poly'){const pts=[...d.pts,SK.cur||d.pts[d.pts.length-1]];ctx.beginPath();pts.forEach(([u,v],i)=>{const [x,y]=toPX(u,v);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();ctx.setLineDash([]);
+   const a=d.pts[d.pts.length-1],b=SK.cur;if(b)label(fmt(Math.hypot(b[0]-a[0],b[1]-a[1]),2),(a[0]+b[0])/2,(a[1]+b[1])/2,0,-12);
+   d.pts.forEach(([u,v],i)=>{const [x,y]=toPX(u,v);ctx.fillStyle=i===0?'#ff7a1a':'#1f6fd1';ctx.beginPath();ctx.arc(x,y,i===0?5:3,0,7);ctx.fill();});}
+  else{const p=draftProfile(d);if(p){pathPolys(profPolys(p));ctx.stroke();ctx.setLineDash([]);dims(p,true);gc();}}
+  ctx.setLineDash([]);}
+ if(SK.cur){const [x,y]=toPX(...SK.cur);ctx.strokeStyle='#ff7a1a';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x-6,y);ctx.lineTo(x+6,y);ctx.moveTo(x,y-6);ctx.lineTo(x,y+6);ctx.stroke();
+  ctx.font='12px Barlow,system-ui';ctx.fillStyle=dk?'#9aa7b2':'#5d6b77';ctx.textAlign='left';ctx.fillText(`${ax[0]} ${fmt(SK.cur[0],2)}   ${ax[1]} ${fmt(SK.cur[1],2)}`,10,H2-10);}
+}
+function dims(p,hl){
+ const c=hl?'#c95a10':'#1f6fd1',x=N(p.x),y=N(p.y),s=SK.view.s;
+ if(p.type==='rect'){const w=N(p.w),h=N(p.h);if(!N(p.a)){label(fmt(w,2),x,y+h/2,0,-12,c);label(fmt(h,2),x+w/2,y,24,0,c);}else label(`${fmt(w,2)} × ${fmt(h,2)}`,x,y,0,0,c);}
+ else if(p.type==='circle')label('Ø'+fmt(N(p.d),2),x,y,0,0,c);
+ else if(p.type==='polygon')label(`${Math.round(N(p.n))}-kant Ø${fmt(N(p.d),2)}`,x,y,0,0,c);
+ else if(p.type==='slot')label(`${fmt(N(p.len),2)} × ${fmt(N(p.w),2)}`,x,y,0,0,c);
+ else if(p.type==='poly'&&p.pts.length<40&&hl){p.pts.forEach((a,i)=>{const b=p.pts[(i+1)%p.pts.length];const L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L*s>34)label(fmt(L,2),(a[0]+b[0])/2,(a[1]+b[1])/2,0,0,c);});}
+}
+function draftProfile(d){
+ const [a,b]=[d.a,d.b||d.a];const r=Math.hypot(b[0]-a[0],b[1]-a[1]);
+ if(d.type==='rect'){const w=Math.abs(b[0]-a[0]),h=Math.abs(b[1]-a[1]);if(!w||!h)return null;return {type:'rect',x:r2((a[0]+b[0])/2),y:r2((a[1]+b[1])/2),w:r2(w),h:r2(h),r:0,a:0};}
+ if(d.type==='circle'){if(!r)return null;return {type:'circle',x:a[0],y:a[1],d:r2(2*r)};}
+ if(d.type==='polygon'){if(!r)return null;return {type:'polygon',x:a[0],y:a[1],d:r2(2*r),n:6,a:r2(Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI)};}
+ if(d.type==='slot'){if(!r)return null;return {type:'slot',x:r2((a[0]+b[0])/2),y:r2((a[1]+b[1])/2),len:r2(r),w:6,a:r2(Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI)};}
+}
+const r2=v=>Math.round(v*1000)/1000;
+function centerOf(p){if(p.type==='poly'){const n=p.pts.length;return [p.pts.reduce((s,q)=>s+q[0],0)/n,p.pts.reduce((s,q)=>s+q[1],0)/n];}return [N(p.x),N(p.y)];}
+function inPolys(pl,[u,v]){let c=false;for(const poly of pl)for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [a,b]=poly[i],[e,f]=poly[j];if((b>v)!==(f>v)&&u<(e-a)*(v-b)/(f-b)+a)c=!c;}return c;}
+function addProfile(p){
+ const c=centerOf(p);p.hole=SK.profiles.some(q=>!q.hole&&inPolys(profPolys(q),c));gc();
+ SK.profiles.push(p);SK.sel=SK.profiles.length-1;renderSkList();skDraw();
+ if(p.hole)$('skstat').textContent='Formen ligger inde i en anden og er gjort til hul. Fjern fluebenet "Hul" hvis den skal være massiv.';
+}
+function hitProfile(pt){for(let i=SK.profiles.length-1;i>=0;i--){if(inPolys(profPolys(SK.profiles[i]),pt)){gc();return i;}}gc();return -1;}
+skc.addEventListener('contextmenu',e=>e.preventDefault());
+skc.addEventListener('pointerdown',e=>{
+ skc.setPointerCapture(e.pointerId);const r=skc.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
+ if(e.button===1||e.button===2||e.altKey){SK.pan={x:px,y:py,cx:SK.view.cx,cy:SK.view.cy};return;}
+ const raw=toMM(px,py),pt=snap(raw);
+ if(SK.tool==='select'){const i=hitProfile(raw);SK.sel=i;renderSkList();if(i>=0)SK.drag={start:pt,orig:structuredClone(SK.profiles[i])};else SK.pan={x:px,y:py,cx:SK.view.cx,cy:SK.view.cy};skDraw();return;}
+ if(SK.tool==='poly'){
+  if(!SK.draft)SK.draft={type:'poly',pts:[pt]};
+  else{const f0=SK.draft.pts[0],[fx,fy]=toPX(...f0);if(SK.draft.pts.length>=3&&Math.hypot(fx-px,fy-py)<10)return finishPoly();const lp=SK.draft.pts[SK.draft.pts.length-1];if(lp[0]!==pt[0]||lp[1]!==pt[1])SK.draft.pts.push(pt);}
+  skDraw();return;}
+ SK.draft={type:SK.tool,a:pt,b:pt};skDraw();
+});
+skc.addEventListener('pointermove',e=>{
+ const r=skc.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
+ if(SK.pan){SK.view.cx=SK.pan.cx-(px-SK.pan.x)/SK.view.s;SK.view.cy=SK.pan.cy+(py-SK.pan.y)/SK.view.s;skDraw();return;}
+ const pt=snap(toMM(px,py));SK.cur=pt;
+ if(SK.drag&&SK.sel>=0){const dx=pt[0]-SK.drag.start[0],dy=pt[1]-SK.drag.start[1],o=SK.drag.orig,p=SK.profiles[SK.sel];
+  if(p.type==='poly')p.pts=o.pts.map(q=>[r2(q[0]+dx),r2(q[1]+dy)]);else{p.x=r2(N(o.x)+dx);p.y=r2(N(o.y)+dy);}renderSkVals();}
+ else if(SK.draft&&SK.draft.type!=='poly')SK.draft.b=pt;
+ skDraw();
+});
+skc.addEventListener('pointerup',()=>{
+ if(SK.pan){SK.pan=null;return;}
+ if(SK.drag){SK.drag=null;return;}
+ if(SK.draft&&SK.draft.type!=='poly'){const p=draftProfile(SK.draft);SK.draft=null;if(p)addProfile(p);else skDraw();}
+});
+skc.addEventListener('pointerleave',()=>{SK.cur=null;skDraw();});
+skc.addEventListener('dblclick',()=>{if(SK.draft?.type==='poly')finishPoly();});
+skc.addEventListener('wheel',e=>{e.preventDefault();const r=skc.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;const before=toMM(px,py);
+ SK.view.s=Math.max(0.05,Math.min(400,SK.view.s*Math.exp(-e.deltaY*0.0015)));const after=toMM(px,py);SK.view.cx+=before[0]-after[0];SK.view.cy+=before[1]-after[1];skDraw();},{passive:false});
+function finishPoly(){const d=SK.draft;SK.draft=null;if(d&&d.pts.length>=3)addProfile({type:'poly',pts:d.pts.map(q=>[r2(q[0]),r2(q[1])])});else{toast('En linjeprofil skal have mindst 3 punkter');skDraw();}}
+function skKey(e){
+ const tag=e.target.tagName,inField=tag==='INPUT'||tag==='SELECT';const k=e.key.toLowerCase();
+ if(k==='escape'){e.preventDefault();if(SK.draft){SK.draft=null;skDraw();}else if(SK.tool!=='select')setTool('select');else closeSketch(false);return;}
+ if(inField)return;
+ if(k==='enter'){e.preventDefault();if(SK.draft?.type==='poly')finishPoly();else closeSketch(true);return;}
+ if((k==='delete'||k==='backspace')&&SK.sel>=0){e.preventDefault();SK.profiles.splice(SK.sel,1);SK.sel=-1;renderSkList();skDraw();return;}
+ const map={v:'select',l:'poly',r:'rect',c:'circle',p:'polygon',o:'slot'};if(map[k]&&!e.ctrlKey&&!e.metaKey)setTool(map[k]);
+}
+function renderSkList(){
+ const l=$('skl');
+ if(!SK.profiles.length){l.innerHTML='<p class="tip" style="margin-top:4px">Ingen former endnu. Vælg et værktøj foroven og tegn på lærredet. Bagefter kan du skrive de præcise mål her.</p>';return;}
+ l.innerHTML=`<div class="ph" style="padding:2px 0 6px">FORMER (${SK.profiles.length})</div>`+SK.profiles.map((p,i)=>`<div class="pc ${i===SK.sel?'sel':''}" data-pi="${i}">
+  <header>${ic({rect:'rect',circle:'circle',polygon:'hex',slot:'slot',poly:'line'}[p.type],'width="16" height="16"')} ${PN[p.type]} ${i+1}
+   <label><input type="checkbox" data-hole ${p.hole?'checked':''}> Hul</label><button class="eye" data-pdel title="Slet form" aria-label="Slet form">✕</button></header>
+  <div class="g">${p.type==='poly'?p.pts.map((q,j)=>`<label>P${j+1} ${'u'}<input type="number" step="any" data-pt="${j},0" value="${q[0]}"></label><label>P${j+1} v<input type="number" step="any" data-pt="${j},1" value="${q[1]}"></label>`).join(''):PF[p.type].map(([k,lb])=>`<label>${lb}<input type="number" step="any" data-pk="${k}" value="${p[k]??0}"></label>`).join('')}</div></div>`).join('');
+}
+function renderSkVals(){const c=$('skl').querySelector(`[data-pi="${SK.sel}"]`);if(!c)return;const p=SK.profiles[SK.sel];c.querySelectorAll('[data-pk]').forEach(i=>i.value=p[i.dataset.pk]);c.querySelectorAll('[data-pt]').forEach(i=>{const [j,k]=i.dataset.pt.split(',');i.value=p.pts[j][k];});}
+$('skl').addEventListener('input',e=>{const c=e.target.closest('[data-pi]');if(!c)return;const p=SK.profiles[+c.dataset.pi];
+ if(e.target.dataset.pk)p[e.target.dataset.pk]=e.target.value===''?0:+e.target.value;
+ else if(e.target.dataset.pt){const [j,k]=e.target.dataset.pt.split(',');p.pts[j][k]=+e.target.value||0;}
+ else if(e.target.hasAttribute('data-hole'))p.hole=e.target.checked;
+ skDraw();});
+$('skl').addEventListener('click',e=>{const c=e.target.closest('[data-pi]');if(!c)return;const i=+c.dataset.pi;
+ if(e.target.closest('[data-pdel]')){SK.profiles.splice(i,1);SK.sel=-1;renderSkList();skDraw();return;}
+ if(SK.sel!==i){SK.sel=i;$('skl').querySelectorAll('.pc').forEach(x=>x.classList.toggle('sel',+x.dataset.pi===i));skDraw();}});
+
+/* ---------- Home Assistant: login (samme login som de andre apps) ---------- */
+const HA=location.pathname.startsWith('/formvaerk-app/');
+let inFrame=false;try{inFrame=window.self!==window.top}catch(e){inFrame=true}
+const APP_BASE=location.origin+'/formvaerk-app/';
+const CLIENT_ID=APP_BASE,REDIRECT_URI=APP_BASE+'index.html';
+const lsGet=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}};
+const lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const authGet=()=>lsGet('fv_auth',null),authSet=a=>lsSet('fv_auth',a);
+function fetchT(url,opts,ms){const ac=new AbortController();const t=setTimeout(()=>ac.abort(),ms||20000);return fetch(url,Object.assign({},opts||{},{signal:ac.signal})).finally(()=>clearTimeout(t));}
+async function tokenRequest(params){
+ const r=await fetchT('/auth/token',{method:'POST',body:new URLSearchParams(params)});
+ if(!r.ok){const e=new Error('auth '+r.status);e.status=r.status;throw e;}
+ const j=await r.json();
+ return {access_token:j.access_token,refresh_token:j.refresh_token||params.refresh_token,expires:Date.now()+(j.expires_in||1800)*1000,clientId:params.client_id};
+}
+async function parentToken(){
+ try{if(!inFrame)return null;const ha=window.parent.document.querySelector('home-assistant');const a=ha&&ha.hass&&ha.hass.auth;if(!a)return null;
+  if(a.expired)await Promise.race([a.refreshAccessToken(),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),15000))]);return a.accessToken||null;}catch(e){return null;}
+}
+async function getToken(force){
+ const pt=await parentToken();if(pt)return pt;
+ let a=authGet();
+ if(!a){const h=lsGet('hassTokens',null);if(h&&h.refresh_token&&h.clientId)a={access_token:h.access_token,refresh_token:h.refresh_token,expires:h.expires||0,clientId:h.clientId,borrowed:true};}
+ if(!a)return null;
+ if(!force&&a.access_token&&a.expires>Date.now()+30000)return a.access_token;
+ try{const n=await tokenRequest({grant_type:'refresh_token',refresh_token:a.refresh_token,client_id:a.clientId});if(!a.borrowed)authSet(n);return n.access_token;}
+ catch(e){if(e.status===400||e.status===403){if(!a.borrowed)authSet(null);return null;}throw e;}
+}
+function startLogin(){
+ const st=uid();lsSet('fv_state',st);
+ location.href='/auth/authorize?response_type=code&client_id='+encodeURIComponent(CLIENT_ID)+'&redirect_uri='+encodeURIComponent(REDIRECT_URI)+'&state='+encodeURIComponent(st);
+}
+async function handleLoginReturn(){
+ if(!HA)return;
+ const q=new URLSearchParams(location.search);const code=q.get('code');if(!code)return;
+ history.replaceState(null,'',location.pathname+location.hash);
+ const expected=lsGet('fv_state',null);lsSet('fv_state',null);
+ if(expected&&q.get('state')!==expected){toast('Login mislykkedes – prøv igen');return;}
+ try{authSet(await tokenRequest({grant_type:'authorization_code',code,client_id:CLIENT_ID}));toast('Logget ind');}catch(e){toast('Login mislykkedes – prøv igen');}
+}
+async function api(path,opts={},retried){
+ const t=await getToken(retried);
+ if(!t){const e=new Error('login');e.login=true;throw e;}
+ const r=await fetchT(path,Object.assign({},opts,{headers:Object.assign({},opts.headers||{},{Authorization:'Bearer '+t})}));
+ if(r.status===401&&!retried)return api(path,opts,true);
+ if(r.status===401){authSet(null);const e=new Error('login');e.login=true;throw e;}
+ return r;
+}
+
+/* ---------- synkronisering af projektet ---------- */
+const SY={status:HA?'idle':'off',last:0,busy:false,timer:null,again:false};
+const basisAll=()=>lsGet('fv_basis',{});
+const getBasis=id=>basisAll()[id]??null;
+const setBasis=(id,v)=>{const b=basisAll();if(v==null)delete b[id];else b[id]=v;lsSet('fv_basis',b);};
+const isDirty=()=>lsGet('fv_dirty',null)===P?.id;
+const setDirty=v=>lsSet('fv_dirty',v?P.id:null);
+function syncUI(){
+ const e=$('sync'),t=SY.last?new Date(SY.last).toLocaleTimeString('da-DK',{hour:'2-digit',minute:'2-digit'}):'';
+ const [c,txt]={off:['','Kun i denne browser'],idle:['busy','Forbinder …'],busy:['busy','Gemmer …'],ok:[isDirty()?'busy':'ok',isDirty()?'Ændringer venter':'Gemt '+t],login:['login','Log ind for at gemme'],offline:['offline','Offline – gemt på enheden'],error:['error',SY.msg||'Kunne ikke gemme']}[SY.status]||['',''];
+ e.className='sync '+c;e.querySelector('span').textContent=txt;
+}
+function setSync(st,msg){SY.status=st;SY.msg=msg||'';syncUI();}
+function markDirty(){if(!HA||!P)return;setDirty(true);syncUI();clearTimeout(SY.timer);SY.timer=setTimeout(push,1500);}
+function makeThumb(){
+ try{if(!bodyMesh)return '';const vis=[skG.visible,ghostG.visible,mG.visible];skG.visible=ghostG.visible=mG.visible=false;renderer.render(scene,camera);
+  const c=document.createElement('canvas');c.width=320;c.height=200;const g=c.getContext('2d');const sw=cv.width,sh=cv.height,r=Math.min(sw/320,sh/200),w=320*r,h=200*r;
+  g.fillStyle=dark()?'#12181d':'#e6ebef';g.fillRect(0,0,320,200);g.drawImage(cv,(sw-w)/2,(sh-h)/2,w,h,0,0,320,200);
+  [skG.visible,ghostG.visible,mG.visible]=vis;dirty();return c.toDataURL('image/jpeg',0.75);}catch(e){return '';}
+}
+async function push(force){
+ if(!HA||!P)return;
+ if(SY.busy){SY.again=true;return;}
+ if(!isDirty()&&!force)return;
+ clearTimeout(SY.timer);SY.busy=true;setSync('busy');
+ const id=P.id,snap=JSON.parse(JSON.stringify(P));delete snap.thumb;snap.thumb=makeThumb();
+ try{
+  const r=await api('/api/formvaerk/projekt/'+encodeURIComponent(id),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({projekt:snap,basis:force==='overwrite'?null:getBasis(id)})});
+  if(r.status===409){
+   SY.busy=false;
+   const keep=await ask('Projektet er blevet ændret på en anden enhed, siden du åbnede det. Tryk OK for at gemme din udgave oven i, eller Annuller for at hente den anden udgave (dine seneste ændringer forsvinder).');
+   if(keep)return push('overwrite');
+   setDirty(false);return openProject(id,true);
+  }
+  if(!r.ok)throw new Error('Serveren svarede '+r.status);
+  const j=await r.json();setBasis(id,j.opdateret);
+  if(P.id===id&&JSON.stringify(P)===last&&!SY.again)setDirty(false);
+  SY.last=Date.now();setSync('ok');
+ }catch(e){
+  if(e.login)setSync('login');else if(e.name==='AbortError'||e instanceof TypeError){setSync('offline');SY.timer=setTimeout(push,15000);}else{setSync('error',e.message);SY.timer=setTimeout(push,30000);}
+ }finally{SY.busy=false;if(SY.again){SY.again=false;setTimeout(push,200);}}
+}
+async function flush(){if(HA&&isDirty()){clearTimeout(SY.timer);await push();}}
+function setProject(p,basis,isNew){
+ delete p.thumb;P=p;last=JSON.stringify(P);undoS=[];redoS=[];sel=null;MS.on&&toggleMeasure(false);
+ if(basis!=null)setBasis(P.id,basis);
+ saveLocal();lsSet('fv_lastId',P.id);syncName();
+ rebuild();renderProps();view(VIEWS.iso);
+ if(isNew){setDirty(true);push();}else{setDirty(false);syncUI();}
+}
+async function openProject(id,silent){
+ try{
+  const r=await api('/api/formvaerk/projekt/'+encodeURIComponent(id));
+  if(r.status===404){toast('Projektet findes ikke længere');return false;}
+  if(!r.ok)throw new Error('Serveren svarede '+r.status);
+  const d=await r.json();setProject(d,d.opdateret,false);SY.last=Date.now();setSync('ok');
+  if(!silent)toast('Åbnet: '+(d.name||'projekt'));return true;
+ }catch(e){if(e.login)setSync('login');else setSync('offline');toast('Kunne ikke hente projektet');return false;}
+}
+// Hent ændringer fra andre enheder, når appen kommer frem igen.
+async function checkRemote(){
+ if(!HA||!P||isDirty()||SY.busy||SK.open)return;
+ try{const r=await api('/api/formvaerk/projekt/'+encodeURIComponent(P.id));if(!r.ok)return;const d=await r.json();
+  if(d.opdateret>(getBasis(P.id)||0)&&!isDirty()){const keepSel=sel;setProject(d,d.opdateret,false);if(keepSel&&feat(keepSel)){sel=keepSel;rebuild();renderProps();}toast('Hentet ændringer fra '+(d.opdateretAf||'en anden enhed'));}
+  SY.last=Date.now();if(SY.status!=='ok')setSync('ok');
+ }catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkRemote();else flush();});
+addEventListener('pagehide',()=>{flush();});
+$('sync').onclick=()=>{if(SY.status==='login')startLogin();else if(SY.status==='off')toast('Projekter gemmes i Home Assistant, når appen åbnes derfra');else if(isDirty())push();else openProjects();};
+
+/* ---------- projektoversigt ---------- */
+let PJ=[];
+async function openProjects(){
+ $('pj').classList.add('on');
+ if(!HA){$('pjinfo').textContent='';$('pjl').innerHTML='<div class="pjmsg">Projekter gemmes i Home Assistant, når appen åbnes derfra (sidemenuen → Formværk). Her kan du importere og eksportere filer.</div>';return;}
+ $('pjl').innerHTML='<div class="pjmsg">Henter projekter …</div>';
+ await flush();
+ try{const r=await api('/api/formvaerk/projekter');if(!r.ok)throw new Error(r.status);PJ=(await r.json()).projekter||[];renderProjects();}
+ catch(e){$('pjl').innerHTML=e.login?'<div class="pjmsg">Du er ikke logget ind. <button class="btn pri" id="pjlogin">Log ind</button></div>':'<div class="pjmsg">Kunne ikke hente projekterne. Er der forbindelse til Home Assistant?</div>';if($('pjlogin'))$('pjlogin').onclick=startLogin;}
+}
+function renderProjects(){
+ $('pjinfo').textContent=PJ.length+' projekt'+(PJ.length===1?'':'er')+' i Home Assistant';
+ if(!PJ.length){$('pjl').innerHTML='<div class="pjmsg">Ingen projekter endnu. Tryk "+ Nyt projekt".</div>';return;}
+ const dt=t=>t?new Date(t).toLocaleString('da-DK',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+ $('pjl').innerHTML=PJ.map(p=>`<div class="pjc ${p.id===P.id?'cur':''}" data-pid="${esc(p.id)}">
+  <button class="th" data-po aria-label="Åbn ${esc(p.name)}">${p.thumb&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.thumb)?`<img alt="" src="${p.thumb}">`:ic('box')}</button>
+  <div class="bd"><b>${esc(p.name)}</b><small>${p.antal} trin · ændret ${esc(dt(p.opdateret))}${p.opdateretAf?' af '+esc(p.opdateretAf):''}</small></div>
+  <div class="ac">${p.id===P.id?'<span class="btn" style="border-color:var(--acc);color:var(--acc)">Åben nu</span>':'<button class="btn pri" data-po>Åbn</button>'}<button class="btn" data-pc>Kopiér</button><button class="btn danger" data-pd>Slet</button></div></div>`).join('');
+}
+$('pjl').addEventListener('click',async e=>{
+ const c=e.target.closest('[data-pid]');if(!c)return;const id=c.dataset.pid,p=PJ.find(x=>x.id===id);
+ if(e.target.closest('[data-po]')){if(id!==P.id){await flush();if(await openProject(id))$('pj').classList.remove('on');}else $('pj').classList.remove('on');return;}
+ if(e.target.closest('[data-pc]')){
+  try{const r=await api('/api/formvaerk/projekt/'+encodeURIComponent(id));if(!r.ok)throw 0;const d=await r.json();for(const k of ['ejer','ejerNavn','opdateret','opdateretAf'])delete d[k];
+   d.id=newPid();d.name=(d.name||'Projekt')+' (kopi)';
+   const w=await api('/api/formvaerk/projekt/'+d.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({projekt:d,basis:null})});if(!w.ok)throw 0;
+   toast('Kopieret');openProjects();}catch(err){toast('Kunne ikke kopiere');}
+  return;}
+ if(e.target.closest('[data-pd]')){
+  if(!await ask(`Slet "${p?.name||'projektet'}" fra Home Assistant? Det kan ikke fortrydes.`))return;
+  try{const r=await api('/api/formvaerk/projekt/'+encodeURIComponent(id),{method:'DELETE'});if(!r.ok){let m='Kunne ikke slette';try{m=(await r.json()).message||m}catch(x){}return toast(m);}
+   setBasis(id,null);toast('Slettet');
+   if(id===P.id){setDirty(false);PJ=PJ.filter(x=>x.id!==id);if(PJ.length)await openProject(PJ[0].id,true);else setProject(emptyProject(),null,true);}
+   openProjects();}catch(err){toast('Kunne ikke slette');}
+ }
+});
+$('pjnew').onclick=async()=>{await flush();setProject(emptyProject(),null,true);$('pj').classList.remove('on');toast('Nyt projekt – start med Skitse');};
+$('pjimp').onclick=()=>$('fopen').click();
+$('pjclose').onclick=()=>$('pj').classList.remove('on');
+$('pj').addEventListener('click',e=>{if(e.target.id==='pj')$('pj').classList.remove('on');});
+
+/* ---------- start ---------- */
+async function start(){
+ await handleLoginReturn();
+ P=loadLocal();if(P&&!P.id)P.id=newPid();
+ last=P?JSON.stringify(P):'';syncName&&P&&syncName();
+ try{
+  const r=await fetch('lib/manifold.wasm');if(!r.ok)throw new Error('manifold.wasm mangler ('+r.status+')');
+  W=await Module({wasmBinary:new Uint8Array(await r.arrayBuffer())});W.setup();
+ }catch(e){$('load').textContent='3D-motoren kunne ikke starte: '+(e.message||e);return;}
+ $('load').remove();
+ if(!HA){if(!P)P=demo();last=JSON.stringify(P);syncName();setSync('off');rebuild();renderProps();view(VIEWS.iso);return;}
+ if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+ // Vis det sidst åbne projekt med det samme, og hent så serverens udgave.
+ if(P){syncName();rebuild();renderProps();view(VIEWS.iso);}
+ try{
+  if(P&&isDirty()){await push();return;}
+  if(P){const r=await api('/api/formvaerk/projekt/'+encodeURIComponent(P.id));
+   if(r.ok){const d=await r.json();if(d.opdateret!==getBasis(P.id))setProject(d,d.opdateret,false);SY.last=Date.now();setSync('ok');return;}
+   if(r.status!==404)throw new TypeError('server');}
+  const lr=await api('/api/formvaerk/projekter');if(!lr.ok)throw new TypeError('server');
+  const list=(await lr.json()).projekter||[];
+  if(list.length){await openProject(list[0].id,true);return;}
+  setProject(demo(),null,true);
+ }catch(e){
+  if(!P){P=demo();last=JSON.stringify(P);syncName();rebuild();renderProps();view(VIEWS.iso);}
+  setSync(e.login?'login':'offline');
+  if(e.login)toast('Tryk på "Log ind for at gemme" øverst for at gemme i Home Assistant');
+ }
+}
+start();
+
+}
+</script>
+</body>
+</html>
