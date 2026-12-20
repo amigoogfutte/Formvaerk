@@ -72,6 +72,7 @@ button{cursor:pointer}
     <button class="tb" data-act="cyl" data-ic="cyl" title="Cylinder / kegle">Cylinder</button>
     <button class="tb" data-act="sphere" data-ic="sphere" title="Kugle">Kugle</button>
     <button class="tb" data-act="hole" data-ic="hole" title="Hul (H)">Hul</button>
+    <button class="tb" data-act="text" data-ic="text" title="Tekst – klik først på en flade (plan eller rund)">Tekst</button>
   </div><span>OPRET</span></div>
   <div class="grp"><div class="btns">
     <button class="tb" data-act="pattern" data-ic="pattern" title="Rektangulært mønster">Mønster</button>
@@ -161,6 +162,7 @@ aside{background:var(--panel);overflow:auto;min-height:0}
     </div>
     <div id="hint"></div>
     <div id="mlabel"></div>
+    <div id="glabel" style="position:absolute;background:#ff7a1a;color:#fff;padding:3px 8px;border-radius:4px;font-size:13px;font-weight:700;pointer-events:none;display:none;transform:translate(14px,-130%);white-space:nowrap"></div>
     <div id="stat"></div>
     <div id="toast"></div>
     <button id="ptog" class="vb">Egenskaber</button>
@@ -328,6 +330,7 @@ aside{background:var(--panel);overflow:auto;min-height:0}
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {toCreasedNormals} from 'three/addons/utils/BufferGeometryUtils.js';
+import {Font} from 'three/addons/loaders/FontLoader.js';
 import Module from 'manifold';
 {
 /* ---------- ikoner ---------- */
@@ -342,6 +345,7 @@ const I={
  pattern:'<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/>',
  cpattern:'<circle cx="12" cy="4.5" r="2.5"/><circle cx="19.5" cy="12" r="2.5"/><circle cx="12" cy="19.5" r="2.5"/><circle cx="4.5" cy="12" r="2.5"/>',
  pull:'<path d="M4 14l8 4 8-4-8-4z"/><path d="M12 10V3m-3 3 3-3 3 3"/><path d="M4 14v4l8 4 8-4v-4" opacity=".5"/>',
+ text:'<path d="M5 6V4h14v2M12 4v16M9 20h6"/>',
  corner:'<path d="M5 20V12a7 7 0 017-7h7"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 12l-3.5-3.5" stroke-dasharray="1.5 1.5"/>',
  fillet:'<path d="M4 20V11a7 7 0 017-7h9"/><path d="M4 4h3M17 20h3" opacity=".5"/>',
  chamfer:'<path d="M4 20V10l6-6h10"/><path d="M4 4h3M17 20h3" opacity=".5"/>',
@@ -393,6 +397,7 @@ const TYPES={
  hole:{label:'Hul',ic:'hole',f:[['plane','Plan','sel',PLANES],['offset','Start (højde)','num'],['u','Position 1','num'],['v','Position 2','num'],['d','Diameter','num'],['depth','Dybde','num'],['through','Gennem alt','chk'],['csk','Forsænkning Ø (0 = ingen)','num'],['cb','Undersænkning Ø (0 = ingen)','num'],['cbd','Undersænkning dybde','num']],tip:'Hullet bores fra "Start" og ind i emnet. Forsænkning er til undersænkede skruer (90°).'},
  pattern:{label:'Mønster',ic:'pattern',f:[['ref','Feature','ft'],['nx','Antal 1. retning','int'],['dx','Afstand X','num'],['ny','Antal 2. retning','int'],['dy','Afstand Y','num']],tip:'Gentager en feature (fx et hul) i et gitter langs X og Y.'},
  cpattern:{label:'Cirk. mønster',ic:'cpattern',f:[['ref','Feature','ft'],['count','Antal','int'],['angle','Samlet vinkel (°)','num'],['axis','Akse','sel',AX],['cx','Centrum 1','num'],['cy','Centrum 2','num']],tip:'Gentager en feature rundt om en akse. 360° fordeler dem jævnt.'},
+ text:{label:'Tekst',ic:'text',f:[['text','Tekst','txt'],['font','Skrift','sel',[['sans','Sans'],['sans-fed','Sans fed']]],['size','Skriftstørrelse (mm)','num'],['mode','Type','sel',[['cut','Indgraveret'],['emboss','Ophøjet']]],['depth','Dybde / højde (mm)','num'],['du','Flyt vandret (mm)','num'],['dv','Flyt lodret (mm)','num'],['rot','Drej teksten (°)','num'],['radius','Cylinderens radius (mm)','num',null,f=>!!f.wrap]],tip:'Teksten følger den runde flade, når den er lavet ved at klikke på en cylinder. 0,5 mm dybde = 5/10.'},
  pull:{label:'Træk flade',ic:'pull',f:[['dist','Afstand (mm)','num'],['op','Handling','sel',[['auto','Automatisk (ud = tilføj, ind = skær)'],...OPS]]],tip:'Klik inde i et hul i den orange flade for at lukke hullet (det bliver orange). Klik igen for at åbne det. Negativ afstand trykker fladen ind i emnet.'},
  fillet:{label:'Kantbehandling',ic:'fillet',f:[['ref','Feature','fr'],['kind','Type','sel',[['round','Afrunding'],['chamfer','Affasning']]],['size','Størrelse (mm)','num'],['top','Topkanter','chk'],['bottom','Bundkanter','chk'],['vertical','Lodrette hjørner','chk']],tip:'Virker på ekstruderinger, kasser og lige cylindre. "Top" er enden i ekstruderingens retning. Bruges den på en skær-væk-feature, bliver lommens kanter runde.'},
  mirror:{label:'Spejling',ic:'mirror',f:[['plane','Spejlplan','sel',PLANES],['offset','Planets position','num']],tip:'Spejler hele kroppen og lægger den sammen med originalen.'}
@@ -401,9 +406,9 @@ const DEF={
  sketch:{plane:'XY',offset:0,profiles:[]},extrude:{sketch:'',dist:10,dir:'normal',start:0,op:'join'},revolve:{sketch:'',angle:360,op:'join'},
  box:{x:0,y:0,z:0,w:40,d:30,h:20,center:true,op:'join'},cyl:{x:0,y:0,z:0,d:20,d2:20,h:30,axis:'z',op:'join'},sphere:{x:0,y:0,z:0,d:30,op:'join'},
  hole:{plane:'XY',offset:10,u:0,v:0,d:5,depth:10,through:true,csk:0,cb:0,cbd:3},pattern:{ref:'',nx:3,dx:15,ny:1,dy:15},
- cpattern:{ref:'',count:6,angle:360,axis:'z',cx:0,cy:0},pull:{dist:10,op:'auto',seed:[0,0,0],n:[0,0,1],fills:[]},fillet:{ref:'',kind:'round',size:2,top:true,bottom:false,vertical:false},mirror:{plane:'YZ',offset:0}
+ cpattern:{ref:'',count:6,angle:360,axis:'z',cx:0,cy:0},text:{text:'Formværk',font:'sans-fed',size:6,mode:'cut',depth:0.5,du:0,dv:0,rot:0},pull:{dist:10,op:'auto',seed:[0,0,0],n:[0,0,1],fills:[]},fillet:{ref:'',kind:'round',size:2,top:true,bottom:false,vertical:false},mirror:{plane:'YZ',offset:0}
 };
-const TOOLTYPES=['extrude','revolve','box','cyl','sphere','hole','pull'];
+const TOOLTYPES=['extrude','revolve','box','cyl','sphere','hole','pull','text'];
 const FILLETABLE=['extrude','box','cyl'];
 
 function demo(){
@@ -604,6 +609,41 @@ function pullTool(f,body){
  R.pull[f.id]={u,v,n,o,loops:fr.loops};
  return m;
 }
+/* ---- tekst ---- */
+const FONTS={},FONTP={};
+function getFont(name){
+ if(FONTS[name])return FONTS[name];
+ if(!FONTP[name])FONTP[name]=fetch('lib/fonts/'+name+'.json').then(r=>r.json()).then(j=>{FONTS[name]=new Font(j);schedule();}).catch(()=>{delete FONTP[name];});
+ return null;
+}
+function textCS(f){
+ const font=getFont(f.font||'sans-fed');if(!font)throw new Error('Henter skrifttype …');
+ const txt=String(f.text||'').trim();if(!txt)throw new Error('Skriv en tekst');
+ const size=Math.abs(N(f.size))||6;let cs=null;
+ for(const sh of font.generateShapes(txt,size)){
+  const ex=sh.extractPoints(8),polys=[ex.shape,...ex.holes].map(a=>a.map(p=>[p.x,p.y])).filter(a=>a.length>2);
+  if(!polys.length)continue;const c=G(new W.CrossSection(polys,'EvenOdd'));cs=cs?G(cs.add(c)):c;
+ }
+ if(!cs||cs.isEmpty())throw new Error('Teksten har ingen tegn, der kan laves');
+ const b=cs.bounds();cs=G(cs.translate([-(b.min[0]+b.max[0])/2,-(b.min[1]+b.max[1])/2]));
+ if(N(f.rot))cs=G(cs.rotate(N(f.rot)));
+ return G(cs.translate([N(f.du),N(f.dv)]));
+}
+function textTool(f){
+ const cs=textCS(f),dep=Math.abs(N(f.depth))||0.5,cut=f.mode!=='emboss';
+ const z0=cut?-dep:-Math.min(0.6,dep),z1=cut?0.8:dep;
+ let m=G(G(cs.extrude(z1-z0)).translate([0,0,z0]));
+ if(f.wrap){
+  const w=f.wrap,R0=Math.abs(N(f.radius))||w.R,a=w.a,e1=w.e1,e2=v3.cross(a,e1),c=w.c;
+  if(!(R0>0))throw new Error('Radius mangler');
+  m=G(m.refineToLength(Math.max(0.2,Math.min(1,R0*0.04))));
+  m=G(m.warp(v=>{const th=v[0]/R0,r=R0+v[2],cs_=Math.cos(th),sn=Math.sin(th),ax=v[1];
+   const x=c[0]+a[0]*ax+(e1[0]*cs_+e2[0]*sn)*r,y=c[1]+a[1]*ax+(e1[1]*cs_+e2[1]*sn)*r,z=c[2]+a[2]*ax+(e1[2]*cs_+e2[2]*sn)*r;v[0]=x;v[1]=y;v[2]=z;}));
+  return m;
+ }
+ if(!f.frame)throw new Error('Teksten mangler en flade');
+ return G(m.transform(frameMat(f.frame)));
+}
 function makeTool(f,body){
  const M=W.Manifold;
  switch(f.type){
@@ -626,6 +666,7 @@ function makeTool(f,body){
    m=G(m.rotate([-90,0,0]));return planeXf(m,sk.plane,sk.offset,sk.frame);
   }
   case 'pull':return pullTool(f,body);
+  case 'text':return textTool(f);
   case 'box':{const w=Math.abs(N(f.w)),d=Math.abs(N(f.d)),h=Math.abs(N(f.h));if(!(w&&d&&h))throw new Error('Mål skal være større end 0');const em=edgeMods(f.id);
    if(!em&&!hasCr(f))return G(G(M.cube([w,d,h],!!f.center)).translate([N(f.x),N(f.y),N(f.z)]));
    const bcs=profileCS({type:'rect',x:f.center?0:w/2,y:f.center?0:d/2,w,h:d,r:0,a:0,cr:f.cr||{}});
@@ -680,7 +721,7 @@ function rebuild(){
     body=G(body.add(mm));if(f.id===sel)ghost=mm;st[f.id]='ok';return;
    }
    const tool=makeTool(f,body);if(!tool)throw new Error('Ukendt feature');
-   tools[f.id]={tool,op:f.type==='pull'&&(!f.op||f.op==='auto')?(N(f.dist)>=0?'join':'cut'):(f.op||'cut')};
+   tools[f.id]={tool,op:f.type==='text'?(f.mode==='emboss'?'join':'cut'):f.type==='pull'&&(!f.op||f.op==='auto')?(N(f.dist)>=0?'join':'cut'):(f.op||'cut')};
    if(f.type==='hole'){tools[f.id].op='cut';if(!body)throw new Error('Der er intet at bore i endnu');}
    const before=body;body=apply(body,tool,tools[f.id].op);
    if(f.id===sel)ghost=tool;
@@ -698,7 +739,7 @@ function rebuild(){
  R.info=info;R.ms=performance.now()-t0;
  setBody(mesh);setGhost(gmesh);setSketchLines(skl);
  renderTree();renderTimeline();updateStat();
- if(FS)computeFS();drawFace();
+ if(FS)computeFS();drawFace();updateGizmo();
  if(!sel)renderProps();else refreshErr();
  if(SK.open)skDraw();
 }
@@ -793,6 +834,60 @@ function placeMLabel(){const e=$('mlabel');if(!MS.on||MS.pts.length<2){e.style.d
  const [a,b]=MS.pts,m=a.clone().add(b).multiplyScalar(0.5).project(camera);const d=a.distanceTo(b);
  e.style.display='block';e.style.left=((m.x+1)/2*vp.clientWidth)+'px';e.style.top=((1-m.y)/2*vp.clientHeight)+'px';
  e.textContent=`${fmt(d,2)} mm   (ΔX ${fmt(Math.abs(b.x-a.x),2)}  ΔY ${fmt(Math.abs(b.y-a.y),2)}  ΔZ ${fmt(Math.abs(b.z-a.z),2)})`;}
+/* ---- trækpil ---- */
+const GZ={grp:new THREE.Group(),pick:[],O:null,D:null,drag:null,cfg:null};scene.add(GZ.grp);
+const matGz=new THREE.MeshBasicMaterial({color:0xff7a1a,depthTest:false,transparent:true,opacity:0.95}),matGzP=new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,depthTest:false});
+function showGizmo(O,D){
+ disposeGroup(GZ.grp);GZ.pick=[];GZ.O=O;GZ.D=v3.norm(D);
+ const s=Math.max(10,Math.min(60,bounds().getSize(new THREE.Vector3()).length()*0.18));
+ const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(...GZ.D));
+ const add=(geo,y,mat)=>{const m=new THREE.Mesh(geo,mat);m.position.set(0,y,0);m.renderOrder=11;const g=new THREE.Group();g.add(m);g.quaternion.copy(q);g.position.set(...O);GZ.grp.add(g);return m;};
+ add(new THREE.CylinderGeometry(s*0.035,s*0.035,s*0.75,12),s*0.375,matGz);
+ add(new THREE.ConeGeometry(s*0.11,s*0.28,20),s*0.86,matGz);
+ add(new THREE.SphereGeometry(s*0.07,14,10),0,matGz);
+ GZ.pick.push(add(new THREE.CylinderGeometry(s*0.16,s*0.16,s*1.05,8),s*0.5,matGzP));
+ dirty();
+}
+function hideGizmo(){disposeGroup(GZ.grp);GZ.pick=[];GZ.cfg=null;$('glabel').style.display='none';dirty();}
+function faceCenter(fi){const ol=fi.loops.find(l=>!l.hole)||fi.loops[0];let x=0,y=0;ol.pl.forEach(p=>{x+=p[0];y+=p[1];});x/=ol.pl.length;y/=ol.pl.length;return [0,1,2].map(i=>fi.o[i]+fi.u[i]*x+fi.v[i]*y);}
+function updateGizmo(){
+ if(GZ.drag)return;
+ const f=sel&&feat(sel);GZ.cfg=null;
+ if(CM.on||MS.on||SK.open){hideGizmo();return;}
+ if(f&&f.type==='pull'&&R.pull[f.id]){const fi=R.pull[f.id],c=faceCenter(fi),d=N(f.dist);
+  GZ.cfg={kind:'pull',f,base:d,O:c.map((v,i)=>v+fi.n[i]*d),D:fi.n};}
+ else if(!f&&FS&&FS.info){GZ.cfg={kind:'newpull',base:0,O:faceCenter(FS.info),D:FS.info.n};}
+ else if(!f&&FS&&FS.curved&&FS.circ){const c=FS.circ;GZ.cfg={kind:'circ',base:c.get(),sgn:FS.fit.convex?1:-1,O:FS.seed,D:FS.n};}
+ if(GZ.cfg)showGizmo(GZ.cfg.O,GZ.cfg.D);else hideGizmo();
+}
+function rayFromEv(ev){const r=cv.getBoundingClientRect();ray.setFromCamera(new THREE.Vector2((ev.clientX-r.left)/r.width*2-1,-(ev.clientY-r.top)/r.height*2+1),camera);return ray.ray;}
+function lineParam(rr){const O=new THREE.Vector3(...GZ.O),D=new THREE.Vector3(...GZ.D),w0=O.clone().sub(rr.origin),b=D.dot(rr.direction),d=D.dot(w0),e=rr.direction.dot(w0),den=1-b*b;if(den<1e-6)return null;return (b*e-d)/den;}
+let gzRaf=0;
+vp.addEventListener('pointerdown',e=>{
+ if(!GZ.pick.length||e.button!==0||!GZ.cfg)return;const rr=rayFromEv(e);
+ if(!ray.intersectObjects(GZ.pick,false).length)return;
+ const t0=lineParam(rr);if(t0==null)return;
+ e.stopPropagation();e.preventDefault();controls.enabled=false;
+ GZ.drag={t0,last:null,id:e.pointerId};try{vp.setPointerCapture(e.pointerId);}catch(x){}
+},true);
+vp.addEventListener('pointermove',e=>{
+ if(!GZ.drag)return;const t=lineParam(rayFromEv(e));if(t==null)return;
+ const step=e.shiftKey?0.1:0.5;let dl=Math.round((t-GZ.drag.t0)/step)*step;dl=Math.round(dl*100)/100;
+ if(dl===GZ.drag.last)return;GZ.drag.last=dl;const c=GZ.cfg;let lab='';
+ if(c.kind==='newpull'){if(!dl)return;const fsx=FS;const nf=addFeat('pull',{seed:fsx.seed.map(r2),n:fsx.n.slice(),fills:fsx.fills.map(p=>p.map(r2)),dist:dl});FS=null;sel=nf.id;c.kind='pull';c.f=nf;c.base=0;}
+ if(c.kind==='pull'){let v=Math.round((c.base+dl)*100)/100;if(!v)v=dl>=0?0.5:-0.5;c.f.dist=v;lab=(v>0?'+':'')+fmt(v,2)+' mm';}
+ if(c.kind==='circ'){const r=Math.max(0.1,c.base+dl*c.sgn);FS.circ.set(r);lab='Ø '+fmt(r*2,2)+' mm';}
+ const O=GZ.O.map((v,i)=>v+GZ.D[i]*dl);GZ.grp.children.forEach(g=>g.position.set(...O));
+ const gl=$('glabel'),r=cv.getBoundingClientRect();gl.textContent=lab;gl.style.display='block';gl.style.left=(e.clientX-r.left)+'px';gl.style.top=(e.clientY-r.top)+'px';
+ if(!gzRaf)gzRaf=requestAnimationFrame(()=>{gzRaf=0;rebuild();});
+});
+const gzEnd=e=>{
+ if(!GZ.drag)return;const dl=GZ.drag.last||0,c=GZ.cfg;GZ.drag=null;controls.enabled=true;$('glabel').style.display='none';
+ if(c&&c.kind==='circ'&&dl){FS.seed=FS.seed.map((v,i)=>v+FS.n[i]*dl);}
+ if(dl)commit();rebuild();renderProps();
+};
+vp.addEventListener('pointerup',gzEnd);vp.addEventListener('pointercancel',gzEnd);
+
 /* ---- valgt flade ---- */
 let FS=null;const faceG=new THREE.Group();scene.add(faceG);
 const matFace=new THREE.MeshBasicMaterial({color:0xff7a1a,transparent:true,opacity:0.35,side:THREE.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
@@ -800,7 +895,7 @@ const matFill=new THREE.MeshBasicMaterial({color:0xff7a1a,transparent:true,opaci
 const matFL=new THREE.LineBasicMaterial({color:0xff7a1a,depthTest:false}),matFH=new THREE.LineDashedMaterial({color:0xff7a1a,dashSize:1.2,gapSize:0.8,depthTest:false});
 function faceInfo(){const f=sel&&feat(sel);if(f&&f.type==='pull')return R.pull[f.id]||null;return FS&&FS.info||null;}
 function drawFace(){
- disposeGroup(faceG);
+ disposeGroup(faceG);updateGizmo();
  if(FS&&FS.curved&&!(sel&&feat(sel))){const fr=sketchFrame(FS.n,FS.seed),sz=Math.max(8,bounds().getSize(new THREE.Vector3()).length()/8);
   const mat=new THREE.Matrix4().makeBasis(new THREE.Vector3(...fr.u),new THREE.Vector3(...fr.v),new THREE.Vector3(...fr.n)).setPosition(...FS.seed);
   const g=new THREE.PlaneGeometry(sz,sz);g.applyMatrix4(mat);faceG.add(new THREE.Mesh(g,matFace));
@@ -839,13 +934,53 @@ function faceClick(e){
  if(curved){
   const sn=hit.normal?hit.normal.clone().normalize():new THREE.Vector3().fromBufferAttribute(na,fc.a).add(new THREE.Vector3().fromBufferAttribute(na,fc.b)).add(new THREE.Vector3().fromBufferAttribute(na,fc.c)).normalize();
   let n=[sn.x,sn.y,sn.z].map(c=>Math.abs(c)<0.02?0:c);n=v3.norm(n);
-  FS={curved:true,seed,n,fills:[],info:null};if(sel){sel=null;rebuild();}renderProps();drawFace();return;
+  const fit=fitCylinder(hit);FS={curved:true,seed,n,fills:[],info:null,fit,circ:matchCircle(fit)};if(sel){sel=null;rebuild();}renderProps();drawFace();return;
  }
  const nr=refineNormal(lastMesh.pos,3,lastMesh.idx,[nl.x,nl.y,nl.z],seed);
  FS={seed,n:nr,fills:[]};computeFS();
  if(!FS){toast('Fladen kunne ikke vælges');}
  else if(sel){sel=null;rebuild();}
  renderProps();drawFace();
+}
+function fitCylinder(hit){
+ const g=bodyMesh.geometry,pa=g.attributes.position,na=g.attributes.normal,ids=[hit.face.a,hit.face.b,hit.face.c];
+ const P=ids.map(i=>[pa.getX(i),pa.getY(i),pa.getZ(i)]),Nn=ids.map(i=>v3.norm([na.getX(i),na.getY(i),na.getZ(i)]));
+ let best=null;for(let i=0;i<3;i++)for(let j=i+1;j<3;j++){const cr=v3.cross(Nn[i],Nn[j]),l=Math.hypot(...cr);if(!best||l>best.l)best={i,j,l,cr};}
+ if(!best||best.l<0.01)return null;
+ let a=v3.norm(best.cr);if(a[2]<-0.01||(Math.abs(a[2])<=0.01&&(a[0]+a[1])<0))a=a.map(c=>-c);
+ a=a.map(c=>Math.abs(c)<0.003?0:c);a=v3.norm(a);
+ const pr=(v)=>v3.sub(v,a.map(c=>c*v3.dot(v,a)));
+ const pA=P[best.i],pB=P[best.j],nA=v3.norm(pr(Nn[best.i])),nB=v3.norm(pr(Nn[best.j]));
+ // pA - s*nA = pB - t*nB (i planet vinkelret på aksen)
+ const d=pr(v3.sub(pB,pA)),k=v3.dot(nA,nB),den=1-k*k;if(den<1e-8)return null;
+ const s=(-v3.dot(d,nA)+k*v3.dot(d,nB))/den;
+ let c=v3.sub(pA,nA.map(x=>x*s));
+ const hp=[hit.point.x,hit.point.y,hit.point.z];c=v3.sub(c,a.map(x=>x*v3.dot(v3.sub(c,hp),a)));
+ const rv=v3.sub(hp,c),Rr=Math.hypot(...rv);if(!(Rr>0.05&&Rr<1e5))return null;
+ const sn=hit.normal?[hit.normal.x,hit.normal.y,hit.normal.z]:Nn[0];
+ return {a,c,R:Rr,e1:v3.norm(rv),convex:v3.dot(sn,rv)>0};
+}
+// Find den feature (cylinder, hul eller cirkel i en skitse), som den runde flade kommer fra.
+function matchCircle(fit){
+ if(!fit)return null;const end=endIdx(),tol=Math.max(0.2,fit.R*0.04);
+ const same=(A,B,Rad)=>{A=v3.norm(A);if(Math.abs(v3.dot(A,fit.a))<0.995)return false;const w=v3.sub(fit.c,B),off=v3.sub(w,A.map(x=>x*v3.dot(w,A)));return Math.hypot(...off)<tol&&Math.abs(Rad-fit.R)<tol;};
+ const pn=(pl,fr)=>pl==='F'&&fr?fr.n:pl==='XZ'?[0,-1,0]:pl==='YZ'?[1,0,0]:[0,0,1];
+ let hitm=null;
+ P.features.forEach((f,i)=>{if(hitm||i>=end||f.off||R.st[f.id]!=='ok')return;
+  if(f.type==='cyl'&&Math.abs(N(f.d)-N(f.d2??f.d))<1e-9){const A=f.axis==='x'?[1,0,0]:f.axis==='y'?[0,1,0]:[0,0,1];if(same(A,[N(f.x),N(f.y),N(f.z)],N(f.d)/2))hitm={f,get:()=>N(f.d)/2,set:r=>{f.d=Math.round(r*2*100)/100;f.d2=f.d;}};}
+  if(f.type==='hole'){if(same(pn(f.plane),p2w(f.plane,N(f.u),N(f.v),N(f.offset)),N(f.d)/2))hitm={f,get:()=>N(f.d)/2,set:r=>{f.d=Math.round(r*2*100)/100;}};}
+  if(f.type==='extrude'){const sk=feat(f.sketch);if(!sk)return;(sk.profiles||[]).forEach(p=>{if(hitm||p.type!=='circle')return;
+   if(same(pn(sk.plane,sk.frame),p2w(sk.plane,N(p.x),N(p.y),N(sk.offset),sk.frame),N(p.d)/2))hitm={f:sk,get:()=>N(p.d)/2,set:r=>{p.d=Math.round(r*2*100)/100;}};});}
+ });
+ return hitm;
+}
+function textOnFace(){
+ if(!FS)return;let extra;
+ if(FS.curved){const ft=FS.fit;if(!ft)return toast('Kunne ikke finde cylinderens akse her');
+  const rd=v=>v.map(x=>Math.round(x*1e6)/1e6);extra={wrap:{c:rd(ft.c),a:rd(ft.a),e1:rd(ft.e1),R:Math.round(ft.R*1000)/1000},radius:Math.round(ft.R*100)/100,size:Math.max(2,Math.min(10,Math.round(ft.R*0.5))),mode:ft.convex?'cut':'emboss'};}
+ else{const fr=sketchFrame(FS.n,FS.seed);extra={frame:Object.assign(fr,{o:FS.seed.map(x=>Math.round(x*1e4)/1e4)})};}
+ const f=addFeat('text',extra);FS=null;commit();sel=f.id;rebuild();renderProps();drawFace();
+ setTimeout(()=>{const i=document.querySelector('[data-k=text]');if(i){i.focus();i.select();}},50);
 }
 function sketchOnFace(){
  if(!FS)return;const fr=sketchFrame(FS.n,FS.seed);
@@ -945,6 +1080,7 @@ function refsFor(f,kind){
 }
 function fieldHTML(f,[k,l,t,opts]){
  const v=f[k]??'';
+ if(t==='txt')return `<label class="fld" style="grid-template-columns:minmax(0,1fr)"><span>${l}</span><input type="text" data-k="${k}" value="${esc(v)}" style="width:100%;background:var(--field);border:1px solid var(--line);border-radius:4px;padding:6px 8px;font-size:15px"></label>`;
  if(t==='sel')return `<label class="fld"><span>${l}</span><select data-k="${k}">${opts.map(([a,b])=>`<option value="${a}" ${a===v?'selected':''}>${b}</option>`).join('')}</select></label>`;
  if(t==='chk')return `<label class="fld"><span>${l}</span><input type="checkbox" data-k="${k}" ${v?'checked':''}></label>`;
  if(t==='sk'||t==='ft'||t==='fr'){const list=refsFor(f,t);return `<label class="fld"><span>${l}</span><select data-k="${k}"><option value="">— vælg —</option>${list.map(x=>`<option value="${x.id}" ${x.id===v?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>`;}
@@ -964,17 +1100,19 @@ function renderProps(){
   pb.innerHTML=`<div style="display:flex;align-items:center;gap:6px;color:var(--mute);font-size:12.5px">${ic('cyl','width="18" height="18"')} Rund flade valgt</div>
   <p style="margin:6px 0;font-weight:600;font-size:15px">Tangentplan i det valgte punkt</p>
   <p class="tip" style="margin:0">Det orange plan rører fladen, hvor du klikkede. Tegn fx et rektangel på det – ekstruderingen starter automatisk lidt inde i emnet, så klodsen sidder fast.</p>
-  <div class="acts"><button class="btn pri" id="fssk">Skitse på tangentplan</button><button class="btn" id="fsoff">Fravælg</button></div>`;
-  $('fssk').onclick=sketchOnFace;$('fsoff').onclick=()=>{FS=null;drawFace();renderProps();};return;
+  <div class="acts"><button class="btn pri" id="fssk">Skitse på tangentplan</button><button class="btn" id="fstx">Tekst rundt om</button><button class="btn" id="fsoff">Fravælg</button></div>
+  ${FS.circ?`<p class="tip">Træk i den orange pil for at gøre ${FS.circ.f.type==='hole'?'hullet':'cylinderen'} større eller mindre (nu Ø${fmt(FS.circ.get()*2,2)} mm). Hold Shift for finere trin.</p>`:'<p class="tip">Pilen til at ændre størrelsen virker på cylindre, huller og cirkler fra skitser.</p>'}`;
+  $('fstx').onclick=textOnFace;$('fssk').onclick=sketchOnFace;$('fsoff').onclick=()=>{FS=null;drawFace();renderProps();};return;
  }
  if(!f&&FS&&FS.info){
   const hs=FS.info.loops.filter(l=>l.hole),fl=hs.filter(l=>l.filled).length;
   pb.innerHTML=`<div style="display:flex;align-items:center;gap:6px;color:var(--mute);font-size:12.5px">${ic('pull','width="18" height="18"')} Valgt flade</div>
   <p style="margin:6px 0;font-weight:600;font-size:15px">Flade · ${fmt(FS.info.area/100,2)} cm²</p>
   <p class="tip" style="margin:0">${hs.length?`${hs.length} hul${hs.length===1?'':'ler'} i fladen – ${fl?fl+' valgt (lukkes)':'ingen valgt (forbliver åbne)'}. Klik inde i et hul for at vælge det.`:'Fladen har ingen huller.'}</p>
-  <div class="acts"><button class="btn pri" id="fspull">Træk / forlæng fladen</button><button class="btn" id="fssk">Skitse på fladen</button><button class="btn" id="fsoff">Fravælg</button></div>
+  <div class="acts"><button class="btn pri" id="fspull">Træk / forlæng fladen</button><button class="btn" id="fssk">Skitse på fladen</button><button class="btn" id="fstx">Tekst</button><button class="btn" id="fsoff">Fravælg</button></div>
+  <p class="tip">Træk i den orange pil for at hæve eller sænke fladen. Hold Shift for finere trin.</p>
   <p class="tip">Tast <b>Q</b> gør det samme som knappen. Bagefter kan du rette afstanden, og negativ afstand trykker fladen ind.</p>`;
-  $('fspull').onclick=createPull;$('fssk').onclick=sketchOnFace;$('fsoff').onclick=()=>{FS=null;drawFace();renderProps();};return;
+  $('fspull').onclick=createPull;$('fssk').onclick=sketchOnFace;$('fstx').onclick=textOnFace;$('fsoff').onclick=()=>{FS=null;drawFace();renderProps();};return;
  }
  if(!f){
   const i=R.info;
@@ -995,7 +1133,7 @@ function renderProps(){
  const T=TYPES[f.type];
  pb.innerHTML=`<div style="display:flex;align-items:center;gap:6px;color:var(--mute);font-size:12.5px">${ic(T.ic,'width="18" height="18"')} ${T.label}</div>
  <input class="pn" id="fname" value="${esc(f.name)}" aria-label="Navn">
- ${T.f.map(x=>fieldHTML(f,x)).join('')}
+ ${T.f.filter(x=>!x[4]||x[4](f)).map(x=>fieldHTML(f,x)).join('')}
  <div id="ferr"></div>
  ${f.type==='sketch'?`<p class="tip">${(f.profiles||[]).length} profil(er) i skitsen.</p>`:''}
  ${f.type==='pull'&&R.pull[f.id]?(()=>{const hs=R.pull[f.id].loops.filter(l=>l.hole),fl=hs.filter(l=>l.filled).length;return `<p class="tip">${hs.length?`${hs.length} hul${hs.length===1?'':'ler'} i fladen, ${fl} lukket.`:'Fladen har ingen huller.'}</p>`;})():''}
@@ -1039,6 +1177,7 @@ function lastOf(types){const a=P.features.slice(0,endIdx());for(let i=a.length-1
 function create(type){
  if(type==='sketch'){openSketch(null);return;}
  if(type==='pull'){createPull();return;}
+ if(type==='text'){if(FS)textOnFace();else{hint('Klik først på en flade (plan eller rund) og tryk så Tekst');setTimeout(()=>hint(''),3000);}return;}
  const extra={};
  if(type==='extrude'||type==='revolve'){const s=lastOf(['sketch']);if(!s){toast('Lav en skitse først');openSketch(null);return;}extra.sketch=s.id;if(R.info&&type==='extrude')extra.op='join';}
  if(type==='pattern'||type==='cpattern'){const t=lastOf(TOOLTYPES);if(!t)return toast('Lav først et hul eller en anden feature at gentage');extra.ref=t.id;}

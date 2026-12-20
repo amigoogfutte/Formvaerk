@@ -9,6 +9,8 @@ Al 3D-beregning sker i browseren på den enhed, du bruger. Home Assistant viser 
 - **Opret**: ekstrudér, drej, kasse, cylinder/kegle, kugle og hul (med forsænkning og undersænkning).
 - **Træk flade** (som Press Pull i Fusion): klik på en plan flade på emnet og forlæng den (eller tryk den ind). Huller i fladen forbliver åbne – klik inde i et hul for at vælge det, så bliver det lukket.
 - **Skitse på flade / tangentplan**: klik på en plan eller rund flade og tegn direkte på den – fx en klods på siden af en cylinder (ekstruderingen sænkes automatisk lidt ind i emnet).
+- **Trækpile**: klik på en plan flade og træk i pilen for at hæve/sænke den; klik på siden af en cylinder, et hul eller en skitse-cirkel og træk for at gøre den større eller mindre (Shift = fine trin).
+- **Tekst**: på en plan flade eller rundt om en cylinder – indgraveret (fx 0,5 mm) eller ophøjet. Skrift med æ, ø og å (DejaVu Sans).
 - **Hjørne-radius**: klik på hjørnerne på emnet (eller i skitsen) og giv dem en radius.
 - **Ændre**: rektangulært og cirkulært mønster, spejling, **afrunding** og **affasning** af top-, bund- og lodrette kanter.
 - **Tidslinje** som i Fusion: ret et mål, og resten opdaterer sig selv. Rul tilbage, slå trin fra, flyt rækkefølge.
