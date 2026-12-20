@@ -77,6 +77,7 @@ button{cursor:pointer}
     <button class="tb" data-act="pattern" data-ic="pattern" title="Rektangulært mønster">Mønster</button>
     <button class="tb" data-act="cpattern" data-ic="cpattern" title="Cirkulært mønster">Cirk. mønster</button>
     <button class="tb" data-act="pull" data-ic="pull" title="Træk/forlæng en flade (Q) – klik først på en flade på emnet">Træk</button>
+    <button class="tb" data-act="corner" data-ic="corner" title="Hjørne-radius: klik på hjørnerne på emnet (K)">Hjørne</button>
     <button class="tb" data-act="fillet" data-ic="fillet" title="Afrund kanter">Afrund</button>
     <button class="tb" data-act="chamfer" data-ic="chamfer" title="Affas kanter">Affas</button>
     <button class="tb" data-act="mirror" data-ic="mirror" title="Spejl kroppen">Spejl</button>
@@ -257,7 +258,7 @@ aside{background:var(--panel);overflow:auto;min-height:0}
   <div class="skw">
     <div class="skh">
       <b id="skname">Skitse</b>
-      <label>Plan <select id="skplane"><option value="XY">XY (top)</option><option value="XZ">XZ (front)</option><option value="YZ">YZ (højre)</option></select></label>
+      <label>Plan <select id="skplane"><option value="XY">XY (top)</option><option value="XZ">XZ (front)</option><option value="YZ">YZ (højre)</option><option value="F" id="skoptF">Valgt flade</option></select></label>
       <label>Forskydning <input id="skoff" type="number" step="0.5" style="width:70px"></label>
       <label>Fang <select id="sksnap"><option value="0.1">0,1</option><option value="0.5">0,5</option><option value="1" selected>1</option><option value="5">5</option><option value="0">Fra</option></select></label>
       <div class="skt">
@@ -267,6 +268,8 @@ aside{background:var(--panel);overflow:auto;min-height:0}
         <button class="tb" data-st="circle" data-ic="circle" title="Cirkel (C)">Cirkel</button>
         <button class="tb" data-st="polygon" data-ic="hex" title="Polygon (P)">Polygon</button>
         <button class="tb" data-st="slot" data-ic="slot" title="Langhul (O)">Langhul</button>
+        <button class="tb" data-st="corner" data-ic="corner" title="Afrund hjørne – klik på et hjørne (F)">Hjørne</button>
+        <label title="Radius til Hjørne-værktøjet">R <input id="skcr" type="number" step="0.5" min="0" value="3" style="width:58px"></label>
         <button class="tb" data-st="zoom" data-ic="fit" title="Tilpas visning">Tilpas</button>
       </div>
     </div>
@@ -339,6 +342,7 @@ const I={
  pattern:'<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/>',
  cpattern:'<circle cx="12" cy="4.5" r="2.5"/><circle cx="19.5" cy="12" r="2.5"/><circle cx="12" cy="19.5" r="2.5"/><circle cx="4.5" cy="12" r="2.5"/>',
  pull:'<path d="M4 14l8 4 8-4-8-4z"/><path d="M12 10V3m-3 3 3-3 3 3"/><path d="M4 14v4l8 4 8-4v-4" opacity=".5"/>',
+ corner:'<path d="M5 20V12a7 7 0 017-7h7"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 12l-3.5-3.5" stroke-dasharray="1.5 1.5"/>',
  fillet:'<path d="M4 20V11a7 7 0 017-7h9"/><path d="M4 4h3M17 20h3" opacity=".5"/>',
  chamfer:'<path d="M4 20V10l6-6h10"/><path d="M4 4h3M17 20h3" opacity=".5"/>',
  mirror:'<path d="M12 2v20" stroke-dasharray="2 2"/><path d="M9 6L3 18h6zM15 6l6 12h-6z"/>',
@@ -380,8 +384,8 @@ const OPS=[['join','Tilføj'],['cut','Skær væk'],['intersect','Behold fælles'
 const PLANES=[['XY','XY (top)'],['XZ','XZ (front)'],['YZ','YZ (højre)']];
 const AX=[['z','Z'],['x','X'],['y','Y']];
 const TYPES={
- sketch:{label:'Skitse',ic:'sketch',f:[['plane','Plan','sel',PLANES],['offset','Forskydning (mm)','num']],tip:'Dobbeltklik på skitsen i tidslinjen eller tryk "Rediger skitse" for at tegne.'},
- extrude:{label:'Ekstrudering',ic:'extrude',f:[['sketch','Skitse','sk'],['dist','Afstand (mm)','num'],['dir','Retning','sel',[['normal','Fremad'],['reverse','Bagud'],['sym','Symmetrisk']]],['op','Handling','sel',OPS]],tip:'Negativ afstand vender retningen. "Skær væk" laver udsparinger.'},
+ sketch:{label:'Skitse',ic:'sketch',f:[['plane','Plan','sel',[...PLANES,['F','Valgt flade / tangentplan']]],['offset','Forskydning (mm)','num']],tip:'Dobbeltklik på skitsen i tidslinjen eller tryk "Rediger skitse" for at tegne.'},
+ extrude:{label:'Ekstrudering',ic:'extrude',f:[['sketch','Skitse','sk'],['dist','Afstand (mm)','num'],['dir','Retning','sel',[['normal','Fremad'],['reverse','Bagud'],['sym','Symmetrisk']]],['start','Start (mm, minus = inde i emnet)','num'],['op','Handling','sel',OPS]],tip:'Negativ afstand vender retningen. "Skær væk" laver udsparinger. "Start" flytter hvor ekstruderingen begynder – på en rund flade sættes den automatisk lidt ind i emnet, så klodsen sidder fast.'},
  revolve:{label:'Drejning',ic:'revolve',f:[['sketch','Skitse','sk'],['angle','Vinkel (°)','num'],['op','Handling','sel',OPS]],tip:'Profilen drejes om skitsens lodrette akse (den grønne). Tegn profilen til højre for aksen.'},
  box:{label:'Kasse',ic:'box',f:[['x','X','num'],['y','Y','num'],['z','Z','num'],['w','Bredde X','num'],['d','Dybde Y','num'],['h','Højde Z','num'],['center','Centreret om punkt','chk'],['op','Handling','sel',OPS]]},
  cyl:{label:'Cylinder',ic:'cyl',f:[['x','X','num'],['y','Y','num'],['z','Z','num'],['d','Diameter bund','num'],['d2','Diameter top','num'],['h','Højde','num'],['axis','Akse','sel',AX],['op','Handling','sel',OPS]],tip:'Sæt en anden topdiameter for at lave en kegle.'},
@@ -394,7 +398,7 @@ const TYPES={
  mirror:{label:'Spejling',ic:'mirror',f:[['plane','Spejlplan','sel',PLANES],['offset','Planets position','num']],tip:'Spejler hele kroppen og lægger den sammen med originalen.'}
 };
 const DEF={
- sketch:{plane:'XY',offset:0,profiles:[]},extrude:{sketch:'',dist:10,dir:'normal',op:'join'},revolve:{sketch:'',angle:360,op:'join'},
+ sketch:{plane:'XY',offset:0,profiles:[]},extrude:{sketch:'',dist:10,dir:'normal',start:0,op:'join'},revolve:{sketch:'',angle:360,op:'join'},
  box:{x:0,y:0,z:0,w:40,d:30,h:20,center:true,op:'join'},cyl:{x:0,y:0,z:0,d:20,d2:20,h:30,axis:'z',op:'join'},sphere:{x:0,y:0,z:0,d:30,op:'join'},
  hole:{plane:'XY',offset:10,u:0,v:0,d:5,depth:10,through:true,csk:0,cb:0,cbd:3},pattern:{ref:'',nx:3,dx:15,ny:1,dy:15},
  cpattern:{ref:'',count:6,angle:360,axis:'z',cx:0,cy:0},pull:{dist:10,op:'auto',seed:[0,0,0],n:[0,0,1],fills:[]},fillet:{ref:'',kind:'round',size:2,top:true,bottom:false,vertical:false},mirror:{plane:'YZ',offset:0}
@@ -440,7 +444,38 @@ function gc(){for(const o of garb){try{o.delete()}catch(e){}}garb=[];}
 function seg(r){const L={low:1.6,normal:0.7,high:0.3}[P.quality]||0.7;return Math.max(16,Math.min(192,Math.round(2*Math.PI*Math.abs(r)/L)));}
 const N=v=>{v=+v;return isFinite(v)?v:0};
 
+// Skarpe hjørnepunkter for rektangel og linjeprofil (bruges til hjørne-afrunding).
+function cornerPts(p){
+ if(p.type==='poly')return (p.pts||[]).map(q=>[N(q[0]),N(q[1])]);
+ if(p.type!=='rect')return null;
+ const w=Math.abs(N(p.w))/2,h=Math.abs(N(p.h))/2,a=N(p.a)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),x=N(p.x),y=N(p.y);
+ return [[-w,-h],[w,-h],[w,h],[-w,h]].map(([u,v])=>[x+u*c-v*s,y+u*s+v*c]);
+}
+function hasCr(p){return p.cr&&Object.values(p.cr).some(v=>N(v)>0);}
+function roundPoly(pts,rads){
+ const n=pts.length,out=[];
+ for(let i=0;i<n;i++){
+  let r=N(rads[i]);const P=pts[i];if(!(r>0)){out.push(P);continue;}
+  const A=pts[(i-1+n)%n],B=pts[(i+1)%n],la=Math.hypot(A[0]-P[0],A[1]-P[1]),lb=Math.hypot(B[0]-P[0],B[1]-P[1]);
+  if(la<1e-9||lb<1e-9){out.push(P);continue;}
+  const da=[(A[0]-P[0])/la,(A[1]-P[1])/la],db=[(B[0]-P[0])/lb,(B[1]-P[1])/lb];
+  const th=Math.acos(Math.max(-1,Math.min(1,da[0]*db[0]+da[1]*db[1])));
+  if(th<1e-3||th>Math.PI-1e-3){out.push(P);continue;}
+  let t=r/Math.tan(th/2);const tm=Math.min(la,lb)*0.499;if(t>tm){t=tm;r=t*Math.tan(th/2);}
+  const T1=[P[0]+da[0]*t,P[1]+da[1]*t],T2=[P[0]+db[0]*t,P[1]+db[1]*t];
+  let bx=da[0]+db[0],by=da[1]+db[1];const bl=Math.hypot(bx,by);bx/=bl;by/=bl;
+  const cd=r/Math.sin(th/2),C=[P[0]+bx*cd,P[1]+by*cd];
+  const a1=Math.atan2(T1[1]-C[1],T1[0]-C[0]);let sw=Math.atan2(T2[1]-C[1],T2[0]-C[0])-a1;
+  while(sw>Math.PI)sw-=2*Math.PI;while(sw<-Math.PI)sw+=2*Math.PI;
+  const k=Math.max(2,Math.ceil(seg(r)*Math.abs(sw)/(2*Math.PI)));
+  for(let j=0;j<=k;j++){const g=a1+sw*j/k;out.push([C[0]+r*Math.cos(g),C[1]+r*Math.sin(g)]);}
+ }
+ return out;
+}
 function profileCS(p){
+ if((p.type==='rect'||p.type==='poly')&&hasCr(p)){const pts=cornerPts(p);if(!pts||pts.length<3)return null;
+  const base=p.type==='rect'?Math.max(0,N(p.r)):0,rads=pts.map((_,i)=>p.cr[i]!=null&&N(p.cr[i])>0?N(p.cr[i]):base);
+  return G(new W.CrossSection([roundPoly(pts,rads)],'NonZero'));}
  const C=W.CrossSection, x=N(p.x), y=N(p.y);
  switch(p.type){
   case 'rect':{const w=Math.abs(N(p.w)),h=Math.abs(N(p.h));if(!(w>0&&h>0))return null;const r=Math.max(0,Math.min(N(p.r),w/2-0.001,h/2-0.001));
@@ -459,8 +494,10 @@ function sketchCS(profiles){
  if(!s)return null;
  return h?G(s.subtract(h)):s;
 }
-function planeXf(m,plane,off){m=G(m.translate([0,0,N(off)]));if(plane==='XZ')m=G(m.rotate([90,0,0]));else if(plane==='YZ')m=G(m.rotate([90,0,90]));return m;}
-function p2w(plane,u,v,off){return plane==='XY'?[u,v,off]:plane==='XZ'?[u,-off,v]:[off,u,v];}
+function frameMat(fr){const {u,v,n,o}=fr;return [u[0],u[1],u[2],0, v[0],v[1],v[2],0, n[0],n[1],n[2],0, o[0],o[1],o[2],1];}
+function frameInv(fr){const {u,v,n,o}=fr;return [u[0],v[0],n[0],0, u[1],v[1],n[1],0, u[2],v[2],n[2],0, -v3.dot(u,o),-v3.dot(v,o),-v3.dot(n,o),1];}
+function planeXf(m,plane,off,frame){m=G(m.translate([0,0,N(off)]));if(plane==='F'){if(!frame)throw new Error('Skitsen har ingen valgt flade');return G(m.transform(frameMat(frame)));}if(plane==='XZ')m=G(m.rotate([90,0,0]));else if(plane==='YZ')m=G(m.rotate([90,0,90]));return m;}
+function p2w(plane,u,v,off,fr){if(plane==='F'&&fr){const {u:a,v:b,n,o}=fr;return [0,1,2].map(i=>o[i]+a[i]*u+b[i]*v+n[i]*off);}return plane==='XY'?[u,v,off]:plane==='XZ'?[u,-off,v]:[off,u,v];}
 function axisRot(axis,deg){return axis==='x'?[deg,0,0]:axis==='y'?[0,deg,0]:[0,0,deg];}
 function apply(body,tool,op){
  if(!body)return op==='join'?tool:null;
@@ -468,7 +505,7 @@ function apply(body,tool,op){
  if(op==='intersect')return G(body.intersect(tool));
  return G(body.add(tool));
 }
-function projectBody(body,plane){let m=body;if(plane==='XZ')m=G(m.rotate([-90,0,0]));else if(plane==='YZ')m=G(G(m.rotate([0,0,-90])).rotate([-90,0,0]));return G(m.project()).toPolygons();}
+function projectBody(body,plane,frame){let m=body;if(plane==='F'){if(!frame)return [];m=G(m.transform(frameInv(frame)));}else if(plane==='XZ')m=G(m.rotate([-90,0,0]));else if(plane==='YZ')m=G(G(m.rotate([0,0,-90])).rotate([-90,0,0]));return G(m.project()).toPolygons();}
 
 function edgeMods(fid){
  let m=null;const end=endIdx();
@@ -530,6 +567,14 @@ function refineNormal(pos,stride,idx,n0,seed){
  let n=v3.norm(n0).map(c=>Math.abs(c)<2e-4?0:c);n=v3.norm(n);
  return n.map(c=>Math.round(c*1e7)/1e7);
 }
+// Skitseplan ud fra et punkt og en normal: lodret akse følger verdens Z, hvor det kan lade sig gøre.
+function sketchFrame(n,p){
+ n=v3.norm(n);let v,u;
+ if(Math.abs(n[2])<0.99){v=v3.norm(v3.sub([0,0,1],n.map(c=>c*n[2])));u=v3.cross(v,n);}
+ else{u=v3.norm(v3.sub([1,0,0],n.map(c=>c*n[0])));v=v3.cross(n,u);}
+ const rd=a=>a.map(c=>Math.round(c*1e7)/1e7),d=v3.dot(n,p);
+ return {u:rd(u),v:rd(v),n:rd(n),o:rd(n.map(c=>c*d))};
+}
 function faceRegion(pos,stride,idx,f){
  const n=v3.norm(f.n),o=f.seed,d=v3.dot(n,o),[u,v]=frameOf(n),tol=1e-3*Math.max(1,Math.abs(d)/100);
  const P3=i=>[pos[i*stride],pos[i*stride+1],pos[i*stride+2]],pr=p=>{const w=v3.sub(p,o);return [v3.dot(w,u),v3.dot(w,v)];};
@@ -568,19 +613,23 @@ function makeTool(f,body){
    if(f.type==='extrude'){
     const d=N(f.dist);if(!d)throw new Error('Afstanden må ikke være 0');const a=Math.abs(d);
     let m=roundedExtrude(cs,a,edgeMods(f.id));const rev=(f.dir==='reverse')!==(d<0);
-    if(f.dir==='sym')m=G(m.translate([0,0,-a/2]));else if(rev)m=G(m.translate([0,0,-a]));
-    return planeXf(m,sk.plane,sk.offset);
+    const st=N(f.start);
+    if(f.dir==='sym')m=G(m.translate([0,0,-a/2]));
+    else if(st&&st<a){m=G(roundedExtrude(cs,a-st,edgeMods(f.id)).translate([0,0,rev?-a:st]));}
+    else if(rev)m=G(m.translate([0,0,-a]));
+    return planeXf(m,sk.plane,sk.offset,sk.frame);
    }
    const ang=Math.max(-360,Math.min(360,N(f.angle)||360));const b=cs.bounds();
    let m=G(cs.revolve(Math.max(8,Math.round(seg(Math.max(Math.abs(b.max[0]),1))*Math.abs(ang)/360)),Math.abs(ang)));
    if(m.isEmpty())throw new Error('Profilen skal ligge til højre for den grønne akse');
    if(ang<0)m=G(m.mirror([0,1,0]));
-   m=G(m.rotate([-90,0,0]));return planeXf(m,sk.plane,sk.offset);
+   m=G(m.rotate([-90,0,0]));return planeXf(m,sk.plane,sk.offset,sk.frame);
   }
   case 'pull':return pullTool(f,body);
   case 'box':{const w=Math.abs(N(f.w)),d=Math.abs(N(f.d)),h=Math.abs(N(f.h));if(!(w&&d&&h))throw new Error('Mål skal være større end 0');const em=edgeMods(f.id);
-   if(!em)return G(G(M.cube([w,d,h],!!f.center)).translate([N(f.x),N(f.y),N(f.z)]));
-   let m=roundedExtrude(G(W.CrossSection.square([w,d],!!f.center)),h,em);if(f.center)m=G(m.translate([0,0,-h/2]));return G(m.translate([N(f.x),N(f.y),N(f.z)]));}
+   if(!em&&!hasCr(f))return G(G(M.cube([w,d,h],!!f.center)).translate([N(f.x),N(f.y),N(f.z)]));
+   const bcs=profileCS({type:'rect',x:f.center?0:w/2,y:f.center?0:d/2,w,h:d,r:0,a:0,cr:f.cr||{}});
+   let m=roundedExtrude(bcs,h,em);if(f.center)m=G(m.translate([0,0,-h/2]));return G(m.translate([N(f.x),N(f.y),N(f.z)]));}
   case 'cyl':{const r1=Math.abs(N(f.d))/2,r2=Math.abs(N(f.d2===''||f.d2==null?f.d:f.d2))/2,h=Math.abs(N(f.h));if(!h||(!r1&&!r2))throw new Error('Mål skal være større end 0');
    const em=edgeMods(f.id);if(em&&Math.abs(r1-r2)>1e-9)throw new Error('Afrunding virker kun på lige cylindre (samme diameter top og bund)');
    let m=em?roundedExtrude(G(W.CrossSection.circle(r1,seg(r1))),h,{top:em.top,bot:em.bot}):G(M.cylinder(h,r1,r2,seg(Math.max(r1,r2))));if(f.axis==='x')m=G(m.rotate([0,90,0]));else if(f.axis==='y')m=G(m.rotate([-90,0,0]));return G(m.translate([N(f.x),N(f.y),N(f.z)]));}
@@ -609,7 +658,7 @@ function rebuild(){
  P.features.forEach((f,i)=>{
   if(i>=end||f.off)return;
   try{
-   if(f.type==='sketch'){cs[f.id]=sketchCS(f.profiles||[]);if(body)try{refs[f.id]=projectBody(body,f.plane)}catch(e){}st[f.id]=cs[f.id]?'ok':'Skitsen er tom';if(!cs[f.id])st[f.id]='tom';return;}
+   if(f.type==='sketch'){cs[f.id]=sketchCS(f.profiles||[]);if(body)try{refs[f.id]=projectBody(body,f.plane,f.frame)}catch(e){}st[f.id]=cs[f.id]?'ok':'Skitsen er tom';if(!cs[f.id])st[f.id]='tom';return;}
    if(f.type==='pattern'||f.type==='cpattern'){
     const t=tools[f.ref];if(!t)throw new Error('Vælg en feature at gentage (hul, ekstrudering …)');
     const copies=[];
@@ -698,7 +747,7 @@ const skG=new THREE.Group();scene.add(skG);
 function setSketchLines(list){
  disposeGroup(skG);
  for(const {pl,f,hl} of list){const off=N(f.offset);const mat=new THREE.LineBasicMaterial({color:hl?0xff7a1a:0x1f6fd1});
-  for(const poly of pl){const pts=poly.map(([u,v])=>new THREE.Vector3(...p2w(f.plane,u,v,off)));pts.push(pts[0].clone());skG.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),mat));}}
+  for(const poly of pl){const pts=poly.map(([u,v])=>new THREE.Vector3(...p2w(f.plane,u,v,off,f.frame)));pts.push(pts[0].clone());skG.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),mat));}}
 }
 let needs=true;const dirty=()=>{needs=true};
 controls.addEventListener('change',dirty);
@@ -751,7 +800,13 @@ const matFill=new THREE.MeshBasicMaterial({color:0xff7a1a,transparent:true,opaci
 const matFL=new THREE.LineBasicMaterial({color:0xff7a1a,depthTest:false}),matFH=new THREE.LineDashedMaterial({color:0xff7a1a,dashSize:1.2,gapSize:0.8,depthTest:false});
 function faceInfo(){const f=sel&&feat(sel);if(f&&f.type==='pull')return R.pull[f.id]||null;return FS&&FS.info||null;}
 function drawFace(){
- disposeGroup(faceG);const fi=faceInfo();if(!fi)return dirty();
+ disposeGroup(faceG);
+ if(FS&&FS.curved&&!(sel&&feat(sel))){const fr=sketchFrame(FS.n,FS.seed),sz=Math.max(8,bounds().getSize(new THREE.Vector3()).length()/8);
+  const mat=new THREE.Matrix4().makeBasis(new THREE.Vector3(...fr.u),new THREE.Vector3(...fr.v),new THREE.Vector3(...fr.n)).setPosition(...FS.seed);
+  const g=new THREE.PlaneGeometry(sz,sz);g.applyMatrix4(mat);faceG.add(new THREE.Mesh(g,matFace));
+  const e=new THREE.LineSegments(new THREE.EdgesGeometry(g),matFL);e.renderOrder=8;faceG.add(e);
+  const m=new THREE.Mesh(new THREE.SphereGeometry(sz/40,12,8),new THREE.MeshBasicMaterial({color:0xff7a1a,depthTest:false}));m.position.set(...FS.seed);m.renderOrder=9;faceG.add(m);return dirty();}
+ const fi=faceInfo();if(!fi)return dirty();
  const {u,v,n,o,loops}=fi,mat=new THREE.Matrix4().makeBasis(new THREE.Vector3(...u),new THREE.Vector3(...v),new THREE.Vector3(...n)).setPosition(...o);
  const toV=p=>new THREE.Vector2(p[0],p[1]);
  for(const ol of loops.filter(l=>!l.hole)){const sh=new THREE.Shape(ol.pl.map(toV));for(const h of loops.filter(l=>l.hole&&inPoly(ol.pl,l.pl[0])))sh.holes.push(new THREE.Path(h.pl.map(toV)));
@@ -768,6 +823,7 @@ function holeAt(fi,ev){ // punkt i fladens plan under musen, hvis det ligger i e
 }
 function toggleHole(fills,fi,hh){const i=fills.findIndex(fp=>{const w=v3.sub(fp,fi.o);return inPoly(hh.loop.pl,[v3.dot(w,fi.u),v3.dot(w,fi.v)]);});if(i>=0)fills.splice(i,1);else fills.push(hh.pt);}
 function computeFS(){
+ if(FS&&FS.curved)return;
  if(!FS||!lastMesh){FS=null;return;}
  try{FS.info=faceRegion(lastMesh.pos,3,lastMesh.idx,FS);FS.info={u:FS.info.u,v:FS.info.v,n:FS.info.n,o:FS.info.o,loops:FS.info.loops,area:FS.info.area};}catch(e){FS=null;}gc();
 }
@@ -777,20 +833,75 @@ function faceClick(e){
  if(FS&&FS.info&&!(f&&f.type==='pull')){const hh=holeAt(FS.info,e);if(hh){toggleHole(FS.fills,FS.info,hh);computeFS();drawFace();renderProps();return;}}
  if(!hit){if(FS||(f&&f.type==='pull')){FS=null;if(f&&f.type==='pull')sel=null;rebuild();renderProps();drawFace();}return;}
  const nl=hit.face.normal.clone().normalize(),seed=[hit.point.x,hit.point.y,hit.point.z];
+ // Rund flade? Så afviger de udglattede hjørnenormaler fra trekantens normal.
+ const na=bodyMesh.geometry.attributes.normal,fc=hit.face;let curved=false;
+ for(const k of [fc.a,fc.b,fc.c]){const vn=new THREE.Vector3().fromBufferAttribute(na,k);if(vn.dot(nl)<0.9995){curved=true;break;}}
+ if(curved){
+  const sn=hit.normal?hit.normal.clone().normalize():new THREE.Vector3().fromBufferAttribute(na,fc.a).add(new THREE.Vector3().fromBufferAttribute(na,fc.b)).add(new THREE.Vector3().fromBufferAttribute(na,fc.c)).normalize();
+  let n=[sn.x,sn.y,sn.z].map(c=>Math.abs(c)<0.02?0:c);n=v3.norm(n);
+  FS={curved:true,seed,n,fills:[],info:null};if(sel){sel=null;rebuild();}renderProps();drawFace();return;
+ }
  const nr=refineNormal(lastMesh.pos,3,lastMesh.idx,[nl.x,nl.y,nl.z],seed);
  FS={seed,n:nr,fills:[]};computeFS();
- if(!FS){toast('Det er ikke en plan flade');}
+ if(!FS){toast('Fladen kunne ikke vælges');}
  else if(sel){sel=null;rebuild();}
  renderProps();drawFace();
+}
+function sketchOnFace(){
+ if(!FS)return;const fr=sketchFrame(FS.n,FS.seed);
+ const f={id:uid(),type:'sketch',name:nameFor('sketch'),plane:'F',frame:fr,offset:0,profiles:[],onCurved:!!FS.curved};
+ FS=null;drawFace();openSketch(f,true);
+}
+// Hvor langt der er fra skitseplanet og ind til emnet under profilen (til runde flader).
+function sagUnder(f){
+ if(!bodyMesh||f.plane!=='F'||!f.frame)return 0;const cs=sketchCS(f.profiles);if(!cs){gc();return 0;}
+ const pl=cs.toPolygons(),b=cs.bounds();gc();const pts=[];pl.forEach(q=>q.forEach(p=>pts.push(p)));
+ for(let i=0;i<=10;i++)for(let j=0;j<=10;j++){const p=[b.min[0]+(b.max[0]-b.min[0])*i/10,b.min[1]+(b.max[1]-b.min[1])*j/10];let c=false;for(const q of pl)if(inPoly(q,p))c=!c;if(c)pts.push(p);}
+ const n=new THREE.Vector3(...f.frame.n),dir=n.clone().negate();let sag=0;
+ for(const [x,y] of pts){const w=p2w('F',x,y,N(f.offset)+0.001,f.frame);ray.set(new THREE.Vector3(...w),dir);ray.far=1e4;const h=ray.intersectObject(bodyMesh,false)[0];if(h&&h.distance<200)sag=Math.max(sag,h.distance);}
+ ray.far=Infinity;return sag;
 }
 function createPull(){
  if(!FS||!FS.info){hint('Klik først på en plan flade på emnet');setTimeout(()=>hint(''),2500);return;}
  const f=addFeat('pull',{seed:FS.seed.map(r2),n:FS.n.slice(),fills:FS.fills.map(p=>p.map(r2))});FS=null;commit();sel=f.id;rebuild();renderProps();
 }
+/* ---- hjørne-radius: klik på et hjørne på emnet ---- */
+const CM={on:false,r:3,picks:[]};
+function w2s(sk,p){
+ if(sk.plane==='F'&&sk.frame){const w=v3.sub(p,sk.frame.o);return [v3.dot(w,sk.frame.u),v3.dot(w,sk.frame.v)];}
+ return sk.plane==='XZ'?[p[0],p[2]]:sk.plane==='YZ'?[p[1],p[2]]:[p[0],p[1]];
+}
+function cornerTargets(){ // alle hjørner der kan afrundes: [{f, prof, corners:[[u,v]..], toLocal}]
+ const end=endIdx(),out=[];
+ P.features.forEach((f,i)=>{if(i>=end||f.off||R.st[f.id]!=='ok')return;
+  if(f.type==='extrude'){const sk=feat(f.sketch);if(!sk||sk.type!=='sketch')return;
+   (sk.profiles||[]).forEach((p,pi)=>{const c=cornerPts(p);if(c&&c.length>=3)out.push({owner:sk,pi,prof:p,corners:c,loc:q=>w2s(sk,q)});});}
+  if(f.type==='box'){const w=Math.abs(N(f.w)),d=Math.abs(N(f.d)),cx=N(f.x)+(f.center?0:w/2),cy=N(f.y)+(f.center?0:d/2);
+   out.push({owner:f,pi:-1,prof:f,corners:cornerPts({type:'rect',x:cx,y:cy,w,h:d,a:0}),loc:q=>[q[0],q[1]]});}
+ });
+ return out;
+}
+function cornerClick(e){
+ const hit=rayHit(e);if(!hit)return;const p=[hit.point.x,hit.point.y,hit.point.z];
+ const sz=bounds().getSize(new THREE.Vector3()).length();let best=null;
+ for(const t of cornerTargets()){const q=t.loc(p);t.corners.forEach((c,ci)=>{const cr=t.prof.cr&&N(t.prof.cr[ci])||0,d=Math.hypot(q[0]-c[0],q[1]-c[1]),tol=Math.max(1.5,sz/60,cr*0.75);
+  if(d<tol&&(!best||d<best.d))best={t,ci,d};});}
+ if(!best){toast('Klik tættere på et hjørne (en lodret kant)');return;}
+ const pr=best.t.prof;pr.cr=pr.cr||{};
+ const key=best.t.owner.id+':'+best.t.pi+':'+best.ci,ix=CM.picks.findIndex(x=>x.key===key);
+ if(ix>=0){delete pr.cr[best.ci];CM.picks.splice(ix,1);}else{pr.cr[best.ci]=CM.r;CM.picks.push({key,owner:best.t.owner.id,pi:best.t.pi,ci:best.ci});}
+ commit();rebuild();renderProps();
+}
+function setCornerR(r){
+ CM.r=r;for(const k of CM.picks){const o=feat(k.owner);if(!o)continue;const pr=k.pi<0?o:o.profiles[k.pi];if(pr){pr.cr=pr.cr||{};pr.cr[k.ci]=r;}}
+ schedule();
+}
+function toggleCorner(on){CM.on=on;CM.picks=[];if(on){MS.on&&toggleMeasure(false);FS=null;sel=null;drawFace();}document.querySelector('[data-act=corner]').classList.toggle('on',on);hint(on?'Hjørne-radius: klik på hjørnerne (de lodrette kanter) på emnet':'');renderProps();}
 let down=null;
 cv.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};});
 cv.addEventListener('pointerup',e=>{if(!down)return;const moved=Math.hypot(e.clientX-down.x,e.clientY-down.y)>4;down=null;if(moved||e.button!==0)return;
  if(MS.on){const p=pick(e);if(!p)return;if(MS.pts.length>=2)MS.pts=[];MS.pts.push(p);drawMeasure();hint(MS.pts.length===1?'Klik på punkt 2':'Klik igen for at starte en ny måling');return;}
+ if(CM.on){cornerClick(e);return;}
  faceClick(e);});
 
 function hint(t){const e=$('hint');e.textContent=t||'';e.style.display=t?'block':'none';}
@@ -827,7 +938,7 @@ $('tlf').ondblclick=e=>{const b=e.target.closest('[data-tf]');const f=b&&feat(b.
 document.querySelectorAll('[data-tl]').forEach(b=>b.onclick=()=>{const n=P.features.length,e=endIdx();const t=b.dataset.tl;
  let v=t==='start'?0:t==='end'?n:t==='back'?Math.max(0,e-1):Math.min(n,e+1);P.rollback=v>=n?null:v;commit();rebuild();});
 
-function select(id){sel=id;FS=null;MS.on&&toggleMeasure(false);rebuild();renderProps();if(innerWidth<=900)$('props').classList.remove('hide');}
+function select(id){sel=id;FS=null;if(CM.on){CM.on=false;CM.picks=[];document.querySelector('[data-act=corner]').classList.remove('on');hint('');}MS.on&&toggleMeasure(false);rebuild();renderProps();if(innerWidth<=900)$('props').classList.remove('hide');}
 function refsFor(f,kind){
  const i=P.features.indexOf(f);
  return P.features.slice(0,i).filter(x=>kind==='sk'?x.type==='sketch':kind==='fr'?FILLETABLE.includes(x.type):TOOLTYPES.includes(x.type));
@@ -841,14 +952,29 @@ function fieldHTML(f,[k,l,t,opts]){
 }
 function renderProps(){
  const f=sel&&feat(sel),pb=$('pbody');
+ if(CM.on){
+  pb.innerHTML=`<div style="display:flex;align-items:center;gap:6px;color:var(--mute);font-size:12.5px">${ic('corner','width="18" height="18"')} Hjørne-radius</div>
+  <p style="margin:6px 0;font-weight:600;font-size:15px">${CM.picks.length?CM.picks.length+' hjørne'+(CM.picks.length===1?'':'r')+' afrundet':'Klik på et hjørne'}</p>
+  <label class="fld"><span>Radius (mm)</span><input type="number" step="0.5" min="0" id="cmr" value="${CM.r}"></label>
+  <p class="tip">Klik på de lodrette kanter (hjørnerne) på klodser, kasser og ekstruderinger. Klik igen på et hjørne for at gøre det skarpt igen. Radius gælder alle hjørner, du har klikket på her.</p>
+  <div class="acts"><button class="btn pri" id="cmdone">Færdig</button></div>`;
+  $('cmr').oninput=e=>{const v=Math.max(0,+e.target.value||0);setCornerR(v);};$('cmr').onchange=commit;$('cmdone').onclick=()=>toggleCorner(false);return;
+ }
+ if(!f&&FS&&FS.curved){
+  pb.innerHTML=`<div style="display:flex;align-items:center;gap:6px;color:var(--mute);font-size:12.5px">${ic('cyl','width="18" height="18"')} Rund flade valgt</div>
+  <p style="margin:6px 0;font-weight:600;font-size:15px">Tangentplan i det valgte punkt</p>
+  <p class="tip" style="margin:0">Det orange plan rører fladen, hvor du klikkede. Tegn fx et rektangel på det – ekstruderingen starter automatisk lidt inde i emnet, så klodsen sidder fast.</p>
+  <div class="acts"><button class="btn pri" id="fssk">Skitse på tangentplan</button><button class="btn" id="fsoff">Fravælg</button></div>`;
+  $('fssk').onclick=sketchOnFace;$('fsoff').onclick=()=>{FS=null;drawFace();renderProps();};return;
+ }
  if(!f&&FS&&FS.info){
   const hs=FS.info.loops.filter(l=>l.hole),fl=hs.filter(l=>l.filled).length;
   pb.innerHTML=`<div style="display:flex;align-items:center;gap:6px;color:var(--mute);font-size:12.5px">${ic('pull','width="18" height="18"')} Valgt flade</div>
   <p style="margin:6px 0;font-weight:600;font-size:15px">Flade · ${fmt(FS.info.area/100,2)} cm²</p>
   <p class="tip" style="margin:0">${hs.length?`${hs.length} hul${hs.length===1?'':'ler'} i fladen – ${fl?fl+' valgt (lukkes)':'ingen valgt (forbliver åbne)'}. Klik inde i et hul for at vælge det.`:'Fladen har ingen huller.'}</p>
-  <div class="acts"><button class="btn pri" id="fspull">Træk / forlæng fladen</button><button class="btn" id="fsoff">Fravælg</button></div>
+  <div class="acts"><button class="btn pri" id="fspull">Træk / forlæng fladen</button><button class="btn" id="fssk">Skitse på fladen</button><button class="btn" id="fsoff">Fravælg</button></div>
   <p class="tip">Tast <b>Q</b> gør det samme som knappen. Bagefter kan du rette afstanden, og negativ afstand trykker fladen ind.</p>`;
-  $('fspull').onclick=createPull;$('fsoff').onclick=()=>{FS=null;drawFace();renderProps();};return;
+  $('fspull').onclick=createPull;$('fssk').onclick=sketchOnFace;$('fsoff').onclick=()=>{FS=null;drawFace();renderProps();};return;
  }
  if(!f){
   const i=R.info;
@@ -859,7 +985,7 @@ function renderProps(){
   <label class="fld"><span>Kvalitet (runde flader)</span><select id="pq"><option value="low">Lav (hurtig)</option><option value="normal">Normal</option><option value="high">Høj (til print)</option></select></label>
   <label class="fld"><span>Farve</span><input type="color" id="pcol" value="${esc(P.color||'#9fb3c6')}" style="height:32px;padding:2px"></label>
   <p class="tip"><b>Sådan kommer du i gang:</b> Tryk <b>Skitse</b>, tegn en form og tryk Færdig. Så får du en ekstrudering, du kan rette højden på. Klik på et trin i tidslinjen forneden for at ændre det. Alt opdaterer sig selv.</p>
-  <p class="tip"><b>Mus:</b> venstre = rotér, højre = panorér, hjul = zoom.<br><b>Klik på en flade</b> for at trække/forlænge den.<br><b>Taster:</b> Q træk flade · S skitse · E ekstrudér · H hul · M mål · F tilpas · Delete slet · Ctrl+Z fortryd.</p>`;
+  <p class="tip"><b>Mus:</b> venstre = rotér, højre = panorér, hjul = zoom.<br><b>Klik på en flade</b> for at trække/forlænge den eller tegne på den – også på runde flader.<br><b>Hjørne</b> (K): klik på hjørnerne og giv dem radius.<br><b>Taster:</b> Q træk flade · S skitse · E ekstrudér · H hul · M mål · F tilpas · Delete slet · Ctrl+Z fortryd.</p>`;
   $('pq').value=P.quality||'normal';
   $('pq').onchange=e=>{P.quality=e.target.value;commit();rebuild();};
   $('pcol').oninput=e=>{P.color=e.target.value;matBody.color.set(P.color);dirty();};
@@ -934,6 +1060,7 @@ const ACT={
  new:async()=>{if(!HA&&!await ask('Start et nyt, tomt projekt? Det nuværende forsvinder, hvis du ikke har gemt det som fil.'))return;await flush();setProject(emptyProject(),null,true);toast('Nyt projekt');},
  projects:()=>openProjects(),
  share:()=>openShare(),
+ corner:()=>toggleCorner(!CM.on),
  open:()=>$('fopen').click(),
  save:()=>saveFile(safeName()+'.json',JSON.stringify(P,null,1)),
  stl:()=>{if(!lastMesh)return toast('Der er ingen krop at eksportere');saveFile(safeName()+'.stl',makeSTL());}
@@ -969,9 +1096,9 @@ document.addEventListener('keydown',e=>{
  if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();e.shiftKey?redo():undo();return;}
  if((e.ctrlKey||e.metaKey)&&k==='y'){e.preventDefault();redo();return;}
  if(e.ctrlKey||e.metaKey||e.altKey)return;
- if(k==='q')createPull();else if(k==='s')create('sketch');else if(k==='e')create('extrude');else if(k==='h')create('hole');else if(k==='m')toggleMeasure(!MS.on);else if(k==='f')view(null);
+ if(k==='k')toggleCorner(!CM.on);else if(k==='q')createPull();else if(k==='s')create('sketch');else if(k==='e')create('extrude');else if(k==='h')create('hole');else if(k==='m')toggleMeasure(!MS.on);else if(k==='f')view(null);
  else if((k==='delete'||k==='backspace')&&sel){e.preventDefault();delFeat(feat(sel));}
- else if(k==='escape'){if(FS){FS=null;drawFace();renderProps();}else if(MS.on)toggleMeasure(false);else if(sel){sel=null;rebuild();renderProps();}}
+ else if(k==='escape'){if(CM.on)toggleCorner(false);else if(FS){FS=null;drawFace();renderProps();}else if(MS.on)toggleMeasure(false);else if(sel){sel=null;rebuild();renderProps();}}
 });
 
 /* ---------- skitse-editor ---------- */
@@ -979,10 +1106,12 @@ const SK={open:false,f:null,isNew:false,profiles:[],sel:-1,tool:'rect',view:{s:4
 const skc=$('skc'),ctx=skc.getContext('2d');
 const PN={rect:'Rektangel',circle:'Cirkel',polygon:'Polygon',slot:'Langhul',poly:'Linjeprofil'};
 const PF={rect:[['x','Centrum X'],['y','Centrum Y'],['w','Bredde'],['h','Højde'],['r','Hjørneradius'],['a','Vinkel °']],circle:[['x','Centrum X'],['y','Centrum Y'],['d','Diameter']],polygon:[['x','Centrum X'],['y','Centrum Y'],['d','Diameter (hjørner)'],['n','Antal sider'],['a','Vinkel °']],slot:[['x','Centrum X'],['y','Centrum Y'],['len','Længde (c-c)'],['w','Bredde'],['a','Vinkel °']]};
-function openSketch(f){
- SK.isNew=!f;
+function openSketch(f,isNew){
+ SK.isNew=!f||!!isNew;
  if(!f){const s=lastOf(['sketch']);f={id:uid(),type:'sketch',name:nameFor('sketch'),plane:s?.plane||'XY',offset:R.info&&(!s||s.plane==='XY')?Math.round(R.info.bb.max[2]*100)/100:0,profiles:[]};}
+ if(f.plane==='F'&&f.frame&&!R.refs[f.id]&&lastMesh&&W){try{const man=G(new W.Manifold(new W.Mesh({numProp:3,vertProperties:new Float32Array(lastMesh.pos),triVerts:new Uint32Array(lastMesh.idx)})));R.refs[f.id]=projectBody(man,'F',f.frame);}catch(e){}gc();}
  SK.f=f;SK.profiles=structuredClone(f.profiles||[]);SK.sel=-1;SK.draft=null;SK.open=true;
+ $('skoptF').disabled=!f.frame;$('skoptF').textContent=f.onCurved?'Tangentplan':'Valgt flade';
  $('skname').textContent=f.name;$('skplane').value=f.plane;$('skoff').value=f.offset;
  $('sk').classList.add('on');setTool(SK.profiles.length?'select':'rect');
  requestAnimationFrame(()=>{skResize();skFit();renderSkList();});
@@ -991,7 +1120,7 @@ function closeSketch(ok){
  if(ok){
   const f=SK.f;f.plane=$('skplane').value;f.offset=N($('skoff').value);f.profiles=SK.profiles;
   if(SK.isNew){const at=endIdx();P.features.splice(at,0,f);if(P.rollback!=null)P.rollback=at+1;
-   if(SK.profiles.length){const ex=addFeat('extrude',{sketch:f.id,dist:10});sel=ex.id;hint('');toast('Skitse oprettet – ret afstanden på ekstruderingen til højre');}else sel=f.id;}
+   if(SK.profiles.length){const sag=f.plane==='F'?sagUnder(f):0;const ex=addFeat('extrude',{sketch:f.id,dist:10,start:sag>0.01?-Math.round((sag+0.3)*100)/100:0});sel=ex.id;hint('');toast('Skitse oprettet – ret afstanden på ekstruderingen til højre');}else sel=f.id;}
   commit();
  }
  SK.open=false;$('sk').classList.remove('on');rebuild();renderProps();
@@ -1002,7 +1131,7 @@ $('skoff').oninput=()=>skDraw();
 document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{if(b.dataset.st==='zoom')return skFit();setTool(b.dataset.st);});
 function setTool(t){SK.tool=t;SK.draft=null;document.querySelectorAll('[data-st]').forEach(b=>b.classList.toggle('on',b.dataset.st===t));
  skc.style.cursor=t==='select'?'default':'crosshair';
- $('skstat').textContent={select:'Klik for at vælge, træk for at flytte. Delete sletter.',poly:'Klik punkter. Klik på første punkt (eller Enter) for at lukke. Esc afbryder.',rect:'Træk fra hjørne til hjørne.',circle:'Træk fra centrum og ud.',polygon:'Træk fra centrum og ud (6 sider som standard).',slot:'Træk fra den ene ende til den anden.'}[t]||'';skDraw();}
+ $('skstat').textContent={select:'Klik for at vælge, træk for at flytte. Delete sletter.',poly:'Klik punkter. Klik på første punkt (eller Enter) for at lukke. Esc afbryder.',rect:'Træk fra hjørne til hjørne.',circle:'Træk fra centrum og ud.',polygon:'Træk fra centrum og ud (6 sider som standard).',slot:'Træk fra den ene ende til den anden.',corner:'Klik på et hjørne for at give det radius R (feltet foroven). Klik igen for at gøre det skarpt.'}[t]||'';skDraw();}
 function skResize(){const r=skc.getBoundingClientRect(),d=Math.min(devicePixelRatio,2);skc.width=r.width*d;skc.height=r.height*d;ctx.setTransform(d,0,0,d,0,0);skDraw();}
 new ResizeObserver(()=>SK.open&&skResize()).observe(skc);
 const toMM=(px,py)=>{const r=skc.getBoundingClientRect();return [(px-r.width/2)/SK.view.s+SK.view.cx,-(py-r.height/2)/SK.view.s+SK.view.cy];};
@@ -1028,8 +1157,8 @@ function skDraw(){
  for(let pass=0;pass<2;pass++){const s=pass?st*5:st;ctx.strokeStyle=dk?(pass?'#2b3742':'#1b232a'):(pass?'#cfd8df':'#eef2f5');ctx.lineWidth=1;ctx.beginPath();
   for(let u=Math.ceil(u0/s)*s;u<=u1;u+=s){const [x]=toPX(u,0);ctx.moveTo(Math.round(x)+.5,0);ctx.lineTo(Math.round(x)+.5,H2);}
   for(let v=Math.ceil(v0/s)*s;v<=v1;v+=s){const [,y]=toPX(0,v);ctx.moveTo(0,Math.round(y)+.5);ctx.lineTo(W2,Math.round(y)+.5);}ctx.stroke();}
- const [ox,oy]=toPX(0,0);const ax=({XY:['X','Y'],XZ:['X','Z'],YZ:['Y','Z']})[$('skplane').value];
- const axc={X:'#d33a2c',Y:'#2e9b46',Z:'#2f6fd6'};
+ const [ox,oy]=toPX(0,0);const ax=({XY:['X','Y'],XZ:['X','Z'],YZ:['Y','Z'],F:['U','V']})[$('skplane').value];
+ const axc={X:'#d33a2c',Y:'#2e9b46',Z:'#2f6fd6',U:'#d33a2c',V:'#2e9b46'};
  ctx.lineWidth=1.5;ctx.strokeStyle=axc[ax[0]];ctx.beginPath();ctx.moveTo(0,oy);ctx.lineTo(W2,oy);ctx.stroke();
  ctx.strokeStyle=axc[ax[1]];ctx.beginPath();ctx.moveTo(ox,0);ctx.lineTo(ox,H2);ctx.stroke();
  ctx.font='700 13px Barlow,system-ui';ctx.fillStyle=axc[ax[0]];ctx.textAlign='right';ctx.fillText(ax[0],W2-8,oy-8);ctx.fillStyle=axc[ax[1]];ctx.textAlign='left';ctx.fillText(ax[1],ox+8,14);
@@ -1051,7 +1180,14 @@ function skDraw(){
  if(SK.cur){const [x,y]=toPX(...SK.cur);ctx.strokeStyle='#ff7a1a';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x-6,y);ctx.lineTo(x+6,y);ctx.moveTo(x,y-6);ctx.lineTo(x,y+6);ctx.stroke();
   ctx.font='12px Barlow,system-ui';ctx.fillStyle=dk?'#9aa7b2':'#5d6b77';ctx.textAlign='left';ctx.fillText(`${ax[0]} ${fmt(SK.cur[0],2)}   ${ax[1]} ${fmt(SK.cur[1],2)}`,10,H2-10);}
 }
+function cornerMarks(p){
+ const c=cornerPts(p);if(!c)return;
+ c.forEach((q,ci)=>{const [x,y]=toPX(q[0],q[1]),r=p.cr&&N(p.cr[ci]);
+  if(SK.tool==='corner'){ctx.beginPath();ctx.arc(x,y,r?6:4,0,7);ctx.fillStyle=r?'#ff7a1a':'#1f6fd1';ctx.fill();}
+  if(r){label('R'+fmt(r,2),q[0],q[1],0,-14,'#c95a10');}});
+}
 function dims(p,hl){
+ cornerMarks(p);
  const c=hl?'#c95a10':'#1f6fd1',x=N(p.x),y=N(p.y),s=SK.view.s;
  if(p.type==='rect'){const w=N(p.w),h=N(p.h);if(!N(p.a)){label(fmt(w,2),x,y+h/2,0,-12,c);label(fmt(h,2),x+w/2,y,24,0,c);}else label(`${fmt(w,2)} × ${fmt(h,2)}`,x,y,0,0,c);}
  else if(p.type==='circle')label('Ø'+fmt(N(p.d),2),x,y,0,0,c);
@@ -1080,6 +1216,9 @@ skc.addEventListener('pointerdown',e=>{
  skc.setPointerCapture(e.pointerId);const r=skc.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
  if(e.button===1||e.button===2||e.altKey){SK.pan={x:px,y:py,cx:SK.view.cx,cy:SK.view.cy};return;}
  const raw=toMM(px,py),pt=snap(raw);
+ if(SK.tool==='corner'){let best=null;SK.profiles.forEach((p,pi)=>{const c=cornerPts(p);if(!c)return;c.forEach((q,ci)=>{const [qx,qy]=toPX(q[0],q[1]),d=Math.hypot(qx-px,qy-py);if(d<14&&(!best||d<best.d))best={pi,ci,d};});});
+  if(best){const p=SK.profiles[best.pi];p.cr=p.cr||{};if(p.cr[best.ci]!=null&&N(p.cr[best.ci])>0)delete p.cr[best.ci];else p.cr[best.ci]=Math.max(0,+$('skcr').value||0);SK.sel=best.pi;renderSkList();}
+  skDraw();return;}
  if(SK.tool==='select'){const i=hitProfile(raw);SK.sel=i;renderSkList();if(i>=0)SK.drag={start:pt,orig:structuredClone(SK.profiles[i])};else SK.pan={x:px,y:py,cx:SK.view.cx,cy:SK.view.cy};skDraw();return;}
  if(SK.tool==='poly'){
   if(!SK.draft)SK.draft={type:'poly',pts:[pt]};
@@ -1112,7 +1251,7 @@ function skKey(e){
  if(inField)return;
  if(k==='enter'){e.preventDefault();if(SK.draft?.type==='poly')finishPoly();else closeSketch(true);return;}
  if((k==='delete'||k==='backspace')&&SK.sel>=0){e.preventDefault();SK.profiles.splice(SK.sel,1);SK.sel=-1;renderSkList();skDraw();return;}
- const map={v:'select',l:'poly',r:'rect',c:'circle',p:'polygon',o:'slot'};if(map[k]&&!e.ctrlKey&&!e.metaKey)setTool(map[k]);
+ const map={v:'select',l:'poly',r:'rect',c:'circle',p:'polygon',o:'slot',f:'corner'};if(map[k]&&!e.ctrlKey&&!e.metaKey)setTool(map[k]);
 }
 function renderSkList(){
  const l=$('skl');
@@ -1120,13 +1259,14 @@ function renderSkList(){
  l.innerHTML=`<div class="ph" style="padding:2px 0 6px">FORMER (${SK.profiles.length})</div>`+SK.profiles.map((p,i)=>`<div class="pc ${i===SK.sel?'sel':''}" data-pi="${i}">
   <header>${ic({rect:'rect',circle:'circle',polygon:'hex',slot:'slot',poly:'line'}[p.type],'width="16" height="16"')} ${PN[p.type]} ${i+1}
    <label><input type="checkbox" data-hole ${p.hole?'checked':''}> Hul</label><button class="eye" data-pdel title="Slet form" aria-label="Slet form">✕</button></header>
-  <div class="g">${p.type==='poly'?p.pts.map((q,j)=>`<label>P${j+1} ${'u'}<input type="number" step="any" data-pt="${j},0" value="${q[0]}"></label><label>P${j+1} v<input type="number" step="any" data-pt="${j},1" value="${q[1]}"></label>`).join(''):PF[p.type].map(([k,lb])=>`<label>${lb}<input type="number" step="any" data-pk="${k}" value="${p[k]??0}"></label>`).join('')}</div></div>`).join('');
+  <div class="g">${p.type==='poly'?p.pts.map((q,j)=>`<label>P${j+1} ${'u'}<input type="number" step="any" data-pt="${j},0" value="${q[0]}"></label><label>P${j+1} v<input type="number" step="any" data-pt="${j},1" value="${q[1]}"></label>`).join(''):PF[p.type].map(([k,lb])=>`<label>${lb}<input type="number" step="any" data-pk="${k}" value="${p[k]??0}"></label>`).join('')}${cornerPts(p)?cornerPts(p).map((_,ci)=>`<label>Hjørne ${ci+1} R<input type="number" step="0.5" min="0" data-cr="${ci}" value="${p.cr&&p.cr[ci]!=null?p.cr[ci]:''}" placeholder="0"></label>`).join(''):''}</div></div>`).join('');
 }
 function renderSkVals(){const c=$('skl').querySelector(`[data-pi="${SK.sel}"]`);if(!c)return;const p=SK.profiles[SK.sel];c.querySelectorAll('[data-pk]').forEach(i=>i.value=p[i.dataset.pk]);c.querySelectorAll('[data-pt]').forEach(i=>{const [j,k]=i.dataset.pt.split(',');i.value=p.pts[j][k];});}
 $('skl').addEventListener('input',e=>{const c=e.target.closest('[data-pi]');if(!c)return;const p=SK.profiles[+c.dataset.pi];
  if(e.target.dataset.pk)p[e.target.dataset.pk]=e.target.value===''?0:+e.target.value;
  else if(e.target.dataset.pt){const [j,k]=e.target.dataset.pt.split(',');p.pts[j][k]=+e.target.value||0;}
  else if(e.target.hasAttribute('data-hole'))p.hole=e.target.checked;
+ else if(e.target.dataset.cr!=null){const ci=e.target.dataset.cr,v=+e.target.value;p.cr=p.cr||{};if(v>0)p.cr[ci]=v;else delete p.cr[ci];}
  skDraw();});
 $('skl').addEventListener('click',e=>{const c=e.target.closest('[data-pi]');if(!c)return;const i=+c.dataset.pi;
  if(e.target.closest('[data-pdel]')){SK.profiles.splice(i,1);SK.sel=-1;renderSkList();skDraw();return;}
