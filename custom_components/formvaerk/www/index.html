@@ -77,6 +77,7 @@ button{cursor:pointer}
   <div class="grp"><div class="btns">
     <button class="tb" data-act="pattern" data-ic="pattern" title="Rektangulært mønster">Mønster</button>
     <button class="tb" data-act="cpattern" data-ic="cpattern" title="Cirkulært mønster">Cirk. mønster</button>
+    <button class="tb" data-act="loft" data-ic="loft" title="Forbind to skitser med en glidende overgang (loft)">Forbind</button>
     <button class="tb" data-act="pull" data-ic="pull" title="Træk/forlæng en flade (Q) – klik først på en flade på emnet">Træk</button>
     <button class="tb" data-act="corner" data-ic="corner" title="Hjørne-radius: klik på hjørnerne på emnet (K)">Hjørne</button>
     <button class="tb" data-act="fillet" data-ic="fillet" title="Afrund kanter">Afrund</button>
@@ -345,6 +346,7 @@ const I={
  pattern:'<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/>',
  cpattern:'<circle cx="12" cy="4.5" r="2.5"/><circle cx="19.5" cy="12" r="2.5"/><circle cx="12" cy="19.5" r="2.5"/><circle cx="4.5" cy="12" r="2.5"/>',
  pull:'<path d="M4 14l8 4 8-4-8-4z"/><path d="M12 10V3m-3 3 3-3 3 3"/><path d="M4 14v4l8 4 8-4v-4" opacity=".5"/>',
+ loft:'<rect x="3" y="15" width="7" height="6" rx="1"/><circle cx="17" cy="6" r="3.5"/><path d="M6.5 15C6.5 9 10 6 13.5 6M10 18c4 0 7-3 7-8.5"/>',
  text:'<path d="M5 6V4h14v2M12 4v16M9 20h6"/>',
  corner:'<path d="M5 20V12a7 7 0 017-7h7"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 12l-3.5-3.5" stroke-dasharray="1.5 1.5"/>',
  fillet:'<path d="M4 20V11a7 7 0 017-7h9"/><path d="M4 4h3M17 20h3" opacity=".5"/>',
@@ -397,6 +399,7 @@ const TYPES={
  hole:{label:'Hul',ic:'hole',f:[['plane','Plan','sel',PLANES],['offset','Start (højde)','num'],['u','Position 1','num'],['v','Position 2','num'],['d','Diameter','num'],['depth','Dybde','num'],['through','Gennem alt','chk'],['csk','Forsænkning Ø (0 = ingen)','num'],['cb','Undersænkning Ø (0 = ingen)','num'],['cbd','Undersænkning dybde','num']],tip:'Hullet bores fra "Start" og ind i emnet. Forsænkning er til undersænkede skruer (90°).'},
  pattern:{label:'Mønster',ic:'pattern',f:[['ref','Feature','ft'],['nx','Antal 1. retning','int'],['dx','Afstand X','num'],['ny','Antal 2. retning','int'],['dy','Afstand Y','num']],tip:'Gentager en feature (fx et hul) i et gitter langs X og Y.'},
  cpattern:{label:'Cirk. mønster',ic:'cpattern',f:[['ref','Feature','ft'],['count','Antal','int'],['angle','Samlet vinkel (°)','num'],['axis','Akse','sel',AX],['cx','Centrum 1','num'],['cy','Centrum 2','num']],tip:'Gentager en feature rundt om en akse. 360° fordeler dem jævnt.'},
+ loft:{label:'Forbind',ic:'loft',f:[['a','Skitse 1','sk'],['b','Skitse 2','sk'],['l1','Bue ved skitse 1 (mm, tom = auto)','num'],['l2','Bue ved skitse 2 (mm, tom = auto)','num'],['mx','Flyt løbet X (mm)','num'],['my','Flyt løbet Y (mm)','num'],['mz','Flyt løbet Z (mm)','num'],['tw','Drej undervejs (°)','num'],['op','Handling','sel',OPS]],tip:'Laver en glidende overgang fra den største form i skitse 1 til den største form i skitse 2 – fx fra en cirkel til en firkant. Overgangen starter vinkelret ud fra skitse 1 og ender vinkelret ind i skitse 2. Ret løbet med "Bue" (hvor langt den går lige ud fra hver skitse) og "Flyt løbet" (bøjer midten). Den orange streg viser løbet.'},
  text:{label:'Tekst',ic:'text',f:[['text','Tekst','txt'],['font','Skrift','sel',[['sans','Sans'],['sans-fed','Sans fed']]],['size','Skriftstørrelse (mm)','num'],['mode','Type','sel',[['cut','Indgraveret'],['emboss','Ophøjet']]],['depth','Dybde / højde (mm)','num'],['du','Flyt vandret (mm)','num'],['dv','Flyt lodret (mm)','num'],['rot','Drej teksten (°)','num'],['radius','Cylinderens radius (mm)','num',null,f=>!!f.wrap]],tip:'Teksten følger den runde flade, når den er lavet ved at klikke på en cylinder. 0,5 mm dybde = 5/10.'},
  pull:{label:'Træk flade',ic:'pull',f:[['dist','Afstand (mm)','num'],['op','Handling','sel',[['auto','Automatisk (ud = tilføj, ind = skær)'],...OPS]]],tip:'Klik inde i et hul i den orange flade for at lukke hullet (det bliver orange). Klik igen for at åbne det. Negativ afstand trykker fladen ind i emnet.'},
  fillet:{label:'Kantbehandling',ic:'fillet',f:[['ref','Feature','fr'],['kind','Type','sel',[['round','Afrunding'],['chamfer','Affasning']]],['size','Størrelse (mm)','num'],['top','Topkanter','chk'],['bottom','Bundkanter','chk'],['vertical','Lodrette hjørner','chk']],tip:'Virker på ekstruderinger, kasser og lige cylindre. "Top" er enden i ekstruderingens retning. Bruges den på en skær-væk-feature, bliver lommens kanter runde.'},
@@ -406,9 +409,9 @@ const DEF={
  sketch:{plane:'XY',offset:0,profiles:[]},extrude:{sketch:'',dist:10,dir:'normal',start:0,op:'join'},revolve:{sketch:'',angle:360,op:'join'},
  box:{x:0,y:0,z:0,w:40,d:30,h:20,center:true,op:'join'},cyl:{x:0,y:0,z:0,d:20,d2:20,h:30,axis:'z',op:'join'},sphere:{x:0,y:0,z:0,d:30,op:'join'},
  hole:{plane:'XY',offset:10,u:0,v:0,d:5,depth:10,through:true,csk:0,cb:0,cbd:3},pattern:{ref:'',nx:3,dx:15,ny:1,dy:15},
- cpattern:{ref:'',count:6,angle:360,axis:'z',cx:0,cy:0},text:{text:'Formværk',font:'sans-fed',size:6,mode:'cut',depth:0.5,du:0,dv:0,rot:0},pull:{dist:10,op:'auto',seed:[0,0,0],n:[0,0,1],fills:[]},fillet:{ref:'',kind:'round',size:2,top:true,bottom:false,vertical:false},mirror:{plane:'YZ',offset:0}
+ cpattern:{ref:'',count:6,angle:360,axis:'z',cx:0,cy:0},loft:{a:'',b:'',l1:'',l2:'',mx:0,my:0,mz:0,tw:0,op:'join'},text:{text:'Formværk',font:'sans-fed',size:6,mode:'cut',depth:0.5,du:0,dv:0,rot:0},pull:{dist:10,op:'auto',seed:[0,0,0],n:[0,0,1],fills:[]},fillet:{ref:'',kind:'round',size:2,top:true,bottom:false,vertical:false},mirror:{plane:'YZ',offset:0}
 };
-const TOOLTYPES=['extrude','revolve','box','cyl','sphere','hole','pull','text'];
+const TOOLTYPES=['extrude','revolve','box','cyl','sphere','hole','pull','text','loft'];
 const FILLETABLE=['extrude','box','cyl'];
 
 function demo(){
@@ -532,13 +535,17 @@ function bandPts(e,bottom){
 function roundedExtrude(cs,h,mods){
  if(!mods)return G(cs.extrude(h));
  const rt=mods.top?mods.top.r:0,rb=mods.bot?mods.bot.r:0;
- if(rt+rb>h+1e-9)throw new Error('Afrunding/affasning er større end højden');
+ if(rt>h+1e-9||rb>h+1e-9)throw new Error('Afrundingen ('+fmt(Math.max(rt,rb),2)+' mm) er større end emnets tykkelse ('+fmt(h,2)+' mm)');
  cs=vertRound(cs,mods.v);
  if(!rt&&!rb)return G(cs.extrude(h));
- const L=[];
- if(rb)for(const [z,d] of bandPts(mods.bot,true))L.push([z,d]);else L.push([0,0]);
- if(rt)for(const [z,d] of bandPts(mods.top,false))L.push([h-z,d]);else L.push([h,0]);
- const Z=[];for(const q of L){if(Z.length&&Math.abs(Z[Z.length-1][0]-q[0])<1e-9){Z[Z.length-1][1]=Math.max(Z[Z.length-1][1],q[1]);continue;}Z.push(q);}
+ // Indrykning i højden z: den største af bund- og topafrunding. Overlapper de (fx 3+3 mm på 5 mm), mødes de i en pæn overgang.
+ const band=(e,q)=>{if(!e||q>=e.r)return 0;return e.t==='chamfer'?e.r-q:e.r-Math.sqrt(Math.max(0,e.r*e.r-(e.r-q)*(e.r-q)));};
+ const dz=z=>Math.max(band(mods.bot,z),band(mods.top,h-z));
+ const zs=new Set([0,h]);
+ for(const [z] of bandPts(mods.bot,true))if(z<=h)zs.add(z);
+ for(const [z] of bandPts(mods.top,false))if(h-z>=0)zs.add(h-z);
+ if(rt+rb>h){const lo=Math.max(0,h-rt),hi=Math.min(h,rb);for(let k=0;k<=24;k++)zs.add(lo+(hi-lo)*k/24);}
+ const Z=[...zs].sort((x,y)=>x-y).filter((z,i,a)=>i===0||z-a[i-1]>1e-6).map(z=>[z,dz(z)]);
  const N=Z.length-1;
  const key=(x,y)=>Math.round(x*1e5)+','+Math.round(y*1e5),mit=new Map();
  for(const poly of cs.toPolygons()){
@@ -644,6 +651,73 @@ function textTool(f){
  if(!f.frame)throw new Error('Teksten mangler en flade');
  return G(m.transform(frameMat(f.frame)));
 }
+/* ---- forbind (loft) ---- */
+function sketchBasis(sk){
+ const off=N(sk.offset);
+ if(sk.plane==='F'&&sk.frame){const fr=sk.frame;return {o:fr.o.map((c,i)=>c+fr.n[i]*off),u:fr.u,v:fr.v,n:fr.n};}
+ if(sk.plane==='XZ')return {o:[0,-off,0],u:[1,0,0],v:[0,0,1],n:[0,-1,0]};
+ if(sk.plane==='YZ')return {o:[off,0,0],u:[0,1,0],v:[0,0,1],n:[1,0,0]};
+ return {o:[0,0,off],u:[1,0,0],v:[0,1,0],n:[0,0,1]};
+}
+function outerLoop(cs){let best=null,ba=0;for(const pl of cs.toPolygons()){const a=area2(pl);if(a>ba){ba=a;best=pl;}}return best;}
+function resample(pl,n){
+ const L=[0];for(let i=1;i<=pl.length;i++){const a=pl[i-1],b=pl[i%pl.length];L.push(L[i-1]+Math.hypot(b[0]-a[0],b[1]-a[1]));}
+ const tot=L[L.length-1],out=[];let j=0;
+ for(let k=0;k<n;k++){const t=tot*k/n;while(L[j+1]<t)j++;const a=pl[j],b=pl[(j+1)%pl.length],f=(t-L[j])/((L[j+1]-L[j])||1);out.push([a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]);}
+ return out;
+}
+function centroid(pl){let a=0,x=0,y=0;for(let i=0;i<pl.length;i++){const p=pl[i],q=pl[(i+1)%pl.length],c=p[0]*q[1]-q[0]*p[1];a+=c;x+=(p[0]+q[0])*c;y+=(p[1]+q[1])*c;}a/=2;return Math.abs(a)<1e-12?pl[0]:[x/(6*a),y/(6*a)];}
+const bez=(P,t)=>{const m=1-t;return [0,1,2].map(i=>m*m*m*P[0][i]+3*m*m*t*P[1][i]+3*m*t*t*P[2][i]+t*t*t*P[3][i]);};
+const bezD=(P,t)=>{const m=1-t;return v3.norm([0,1,2].map(i=>3*m*m*(P[1][i]-P[0][i])+6*m*t*(P[2][i]-P[1][i])+3*t*t*(P[3][i]-P[2][i])));};
+function rotAxis(v,k,ang){const c=Math.cos(ang),s=Math.sin(ang),kv=v3.cross(k,v),kd=v3.dot(k,v);return [0,1,2].map(i=>v[i]*c+kv[i]*s+k[i]*kd*(1-c));}
+function loftSetup(f){
+ const A=feat(f.a),B=feat(f.b);
+ if(!A||A.type!=='sketch'||!B||B.type!=='sketch')throw new Error('Vælg to skitser');
+ if(A.id===B.id)throw new Error('Vælg to forskellige skitser');
+ const ca=R.cs[A.id],cb=R.cs[B.id];if(!ca||!cb)throw new Error('En af skitserne er tom eller ligger efter denne feature');
+ const la=outerLoop(ca),lb=outerLoop(cb);if(!la||!lb)throw new Error('Skitserne skal have en lukket form');
+ const ba=sketchBasis(A),bb=sketchBasis(B),w=(b,p)=>[0,1,2].map(i=>b.o[i]+b.u[i]*p[0]+b.v[i]*p[1]);
+ const gA=centroid(la),gB=centroid(lb),cA=w(ba,gA),cB=w(bb,gB),dv=v3.sub(cB,cA),dist=Math.hypot(...dv);
+ if(dist<1e-6)throw new Error('Skitserne ligger oven i hinanden');
+ // Skitser på en flade: løbet går ud af fladen og ind i den anden flade. Ellers følger det retningen mellem skitserne.
+ const dA=A.plane==='F'?ba.n:(v3.dot(ba.n,dv)>=0?ba.n:ba.n.map(c=>-c)),dB=B.plane==='F'?bb.n.map(c=>-c):(v3.dot(bb.n,dv)>=0?bb.n:bb.n.map(c=>-c));
+ const l1=f.l1===''||f.l1==null?dist*0.4:Math.max(0,N(f.l1)),l2=f.l2===''||f.l2==null?dist*0.4:Math.max(0,N(f.l2)),mv=[N(f.mx),N(f.my),N(f.mz)];
+ const Pc=[cA,cA.map((c,i)=>c+dA[i]*l1+mv[i]),cB.map((c,i)=>c-dB[i]*l2+mv[i]),cB];
+ return {A,B,la,lb,ba,bb,gA,gB,Pc,w};
+}
+function loftTool(f){
+ const S=loftSetup(f),NP=96,M=Math.max(24,Math.min(120,Math.round(Math.hypot(...v3.sub(S.Pc[3],S.Pc[0]))/0.8)));
+ // rammer langs løbet (parallel transport) fra skitse 1
+ let U=S.ba.u.slice(),V=S.ba.v.slice(),T=bezD(S.Pc,0);
+ const tA=v3.norm(S.Pc[1][0]===S.Pc[0][0]&&S.Pc[1][1]===S.Pc[0][1]&&S.Pc[1][2]===S.Pc[0][2]?v3.sub(S.Pc[3],S.Pc[0]):T);T=tA;
+ const frames=[{C:S.Pc[0],U,V}];
+ for(let k=1;k<=M;k++){const t=k/M,Tn=bezD(S.Pc,t),ax=v3.cross(T,Tn),sl=Math.hypot(...ax);
+  if(sl>1e-9){const ang=Math.atan2(sl,v3.dot(T,Tn)),kk=ax.map(c=>c/sl);U=rotAxis(U,kk,ang);V=rotAxis(V,kk,ang);}
+  T=Tn;frames.push({C:bez(S.Pc,t),U,V});}
+ // skitse 2 udtrykt i den sidste ramme
+ const fe=frames[M],toW=p=>S.w(S.bb,p),A2=resample(S.la,NP).map(p=>[p[0]-S.gA[0],p[1]-S.gA[1]]);
+ let B2=resample(S.lb,NP).map(p=>{const q=v3.sub(toW(p),S.Pc[3]);return [v3.dot(q,fe.U),v3.dot(q,fe.V)];});
+ if(Math.sign(area2(A2))!==Math.sign(area2(B2)))B2.reverse();
+ let bs=0,bd=Infinity;for(let sft=0;sft<NP;sft++){let d=0;for(let i=0;i<NP;i+=2){const a=A2[i],b=B2[(i+sft)%NP];d+=(a[0]-b[0])**2+(a[1]-b[1])**2;}if(d<bd){bd=d;bs=sft;}}
+ B2=B2.map((_,i)=>B2[(i+bs)%NP]);
+ const tw=N(f.tw)*Math.PI/180,pos=new Float32Array((M+1)*NP*3);
+ for(let k=0;k<=M;k++){const s=k/M,fr=frames[k],ang=tw*s,ca=Math.cos(ang),sa=Math.sin(ang),e=s*s*(3-2*s);
+  for(let i=0;i<NP;i++){let x=A2[i][0]*(1-e)+B2[i][0]*e,y=A2[i][1]*(1-e)+B2[i][1]*e;if(tw&&k<M){const x2=x*ca-y*sa;y=x*sa+y*ca;x=x2;}
+   const o=(k*NP+i)*3;for(let c=0;c<3;c++)pos[o+c]=fr.C[c]+fr.U[c]*x+fr.V[c]*y;}}
+ const tri=[];
+ for(let k=0;k<M;k++)for(let i=0;i<NP;i++){const a=k*NP+i,b=k*NP+(i+1)%NP,c=(k+1)*NP+i,d=(k+1)*NP+(i+1)%NP;tri.push(a,b,d,a,d,c);}
+ const capA=THREE.ShapeUtils.triangulateShape(A2.map(p=>new THREE.Vector2(p[0],p[1])),[]),capB=THREE.ShapeUtils.triangulateShape(B2.map(p=>new THREE.Vector2(p[0],p[1])),[]);
+ const sgn=area2(A2)>0;
+ for(const [a,b,c] of capA){if(sgn)tri.push(a,c,b);else tri.push(a,b,c);}
+ for(const [a,b,c] of capB){const o=M*NP;if(sgn)tri.push(o+a,o+b,o+c);else tri.push(o+a,o+c,o+b);}
+ let idx=new Uint32Array(tri);
+ const mk=ix=>G(new W.Manifold(new W.Mesh({numProp:3,vertProperties:pos,triVerts:ix})));
+ let m;try{m=mk(idx);}catch(e){m=null;}
+ if(!m||m.isEmpty()){throw new Error('Overgangen krydser sig selv – ret løbet (bue/flyt) eller formerne');}
+ if(m.volume()<0){for(let i=0;i<idx.length;i+=3){const t=idx[i+1];idx[i+1]=idx[i+2];idx[i+2]=t;}m=mk(idx);}
+ R.loftPath[f.id]=Array.from({length:41},(_,k)=>bez(S.Pc,k/40));
+ return m;
+}
 function makeTool(f,body){
  const M=W.Manifold;
  switch(f.type){
@@ -667,6 +741,7 @@ function makeTool(f,body){
   }
   case 'pull':return pullTool(f,body);
   case 'text':return textTool(f);
+  case 'loft':return loftTool(f);
   case 'box':{const w=Math.abs(N(f.w)),d=Math.abs(N(f.d)),h=Math.abs(N(f.h));if(!(w&&d&&h))throw new Error('Mål skal være større end 0');const em=edgeMods(f.id);
    if(!em&&!hasCr(f))return G(G(M.cube([w,d,h],!!f.center)).translate([N(f.x),N(f.y),N(f.z)]));
    const bcs=profileCS({type:'rect',x:f.center?0:w/2,y:f.center?0:d/2,w,h:d,r:0,a:0,cr:f.cr||{}});
@@ -694,7 +769,7 @@ function schedule(){clearTimeout(rbT);rbT=setTimeout(rebuild,40);}
 function rebuild(){
  if(!W)return;
  const t0=performance.now();
- const st={},cs={},refs={},tools={};let body=null,ghost=null;R.cs=cs;R.pull={};
+ const st={},cs={},refs={},tools={};let body=null,ghost=null;R.cs=cs;R.pull={};R.loftPath={};
  const end=endIdx();
  P.features.forEach((f,i)=>{
   if(i>=end||f.off)return;
@@ -896,6 +971,7 @@ const matFL=new THREE.LineBasicMaterial({color:0xff7a1a,depthTest:false}),matFH=
 function faceInfo(){const f=sel&&feat(sel);if(f&&f.type==='pull')return R.pull[f.id]||null;return FS&&FS.info||null;}
 function drawFace(){
  disposeGroup(faceG);updateGizmo();
+ {const lf=sel&&feat(sel);if(lf&&lf.type==='loft'&&R.loftPath[lf.id]){const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints(R.loftPath[lf.id].map(p=>new THREE.Vector3(...p))),matFL);l.renderOrder=9;faceG.add(l);return dirty();}}
  if(FS&&FS.curved&&!(sel&&feat(sel))){const fr=sketchFrame(FS.n,FS.seed),sz=Math.max(8,bounds().getSize(new THREE.Vector3()).length()/8);
   const mat=new THREE.Matrix4().makeBasis(new THREE.Vector3(...fr.u),new THREE.Vector3(...fr.v),new THREE.Vector3(...fr.n)).setPosition(...FS.seed);
   const g=new THREE.PlaneGeometry(sz,sz);g.applyMatrix4(mat);faceG.add(new THREE.Mesh(g,matFace));
@@ -1179,6 +1255,8 @@ function create(type){
  if(type==='pull'){createPull();return;}
  if(type==='text'){if(FS)textOnFace();else{hint('Klik først på en flade (plan eller rund) og tryk så Tekst');setTimeout(()=>hint(''),3000);}return;}
  const extra={};
+ if(type==='loft'){const sks=P.features.slice(0,endIdx()).filter(x=>x.type==='sketch'&&!x.off);if(sks.length<2)return toast('Lav først to skitser – fx en på en lodret flade og en på en vandret');extra.a=sks[sks.length-2].id;extra.b=sks[sks.length-1].id;}
+
  if(type==='extrude'||type==='revolve'){const s=lastOf(['sketch']);if(!s){toast('Lav en skitse først');openSketch(null);return;}extra.sketch=s.id;if(R.info&&type==='extrude')extra.op='join';}
  if(type==='pattern'||type==='cpattern'){const t=lastOf(TOOLTYPES);if(!t)return toast('Lav først et hul eller en anden feature at gentage');extra.ref=t.id;}
  if(type==='hole'&&R.info){extra.offset=Math.round(R.info.bb.max[2]*100)/100;}
@@ -1608,7 +1686,7 @@ $('pj').addEventListener('click',e=>{if(e.target.id==='pj')$('pj').classList.rem
 
 /* ---------- start ---------- */
 async function start(){
- if(/[?&]debug\b/.test(location.search))window.__fv={get P(){return P},R,get FS(){return FS},proj:(x,y,z)=>{const v=new THREE.Vector3(x,y,z).project(camera),r=cv.getBoundingClientRect();return [r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height];}};
+ if(/[?&]debug\b/.test(location.search))window.__fv={get P(){return P},R,get FS(){return FS},rebuild:()=>rebuild(),proj:(x,y,z)=>{const v=new THREE.Vector3(x,y,z).project(camera),r=cv.getBoundingClientRect();return [r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height];}};
  await handleLoginReturn();
  P=loadLocal();if(P&&!P.id)P.id=newPid();
  last=P?JSON.stringify(P):'';syncName&&P&&syncName();
