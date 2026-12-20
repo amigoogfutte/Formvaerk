@@ -79,9 +79,8 @@ button{cursor:pointer}
     <button class="tb" data-act="cpattern" data-ic="cpattern" title="Cirkulært mønster">Cirk. mønster</button>
     <button class="tb" data-act="loft" data-ic="loft" title="Forbind to skitser med en glidende overgang (loft)">Forbind</button>
     <button class="tb" data-act="pull" data-ic="pull" title="Træk/forlæng en flade (Q) – klik først på en flade på emnet">Træk</button>
-    <button class="tb" data-act="corner" data-ic="corner" title="Hjørne-radius: klik på hjørnerne på emnet (K)">Hjørne</button>
-    <button class="tb" data-act="fillet" data-ic="fillet" title="Afrund kanter">Afrund</button>
-    <button class="tb" data-act="chamfer" data-ic="chamfer" title="Affas kanter">Affas</button>
+    <button class="tb" data-act="corner" data-ic="fillet" title="Afrund kanter og hjørner – vælg en eller flere, eller hele emnet (K)">Afrund</button>
+    <button class="tb" data-act="chamferm" data-ic="chamfer" title="Affas kanter og hjørner – vælg en eller flere, eller hele emnet">Affas</button>
     <button class="tb" data-act="mirror" data-ic="mirror" title="Spejl kroppen">Spejl</button>
   </div><span>ÆNDRE</span></div>
   <div class="grp"><div class="btns">
@@ -459,8 +458,9 @@ function cornerPts(p){
  const w=Math.abs(N(p.w))/2,h=Math.abs(N(p.h))/2,a=N(p.a)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),x=N(p.x),y=N(p.y);
  return [[-w,-h],[w,-h],[w,h],[-w,h]].map(([u,v])=>[x+u*c-v*s,y+u*s+v*c]);
 }
+const CRW=new WeakMap();
 function hasCr(p){return p.cr&&Object.values(p.cr).some(v=>N(v)>0);}
-function roundPoly(pts,rads){
+function roundPoly(pts,rads,kinds,warn){
  const n=pts.length,out=[];
  for(let i=0;i<n;i++){
   let r=N(rads[i]);const P=pts[i];if(!(r>0)){out.push(P);continue;}
@@ -469,8 +469,9 @@ function roundPoly(pts,rads){
   const da=[(A[0]-P[0])/la,(A[1]-P[1])/la],db=[(B[0]-P[0])/lb,(B[1]-P[1])/lb];
   const th=Math.acos(Math.max(-1,Math.min(1,da[0]*db[0]+da[1]*db[1])));
   if(th<1e-3||th>Math.PI-1e-3){out.push(P);continue;}
-  let t=r/Math.tan(th/2);const tm=Math.min(la,lb)*0.499;if(t>tm){t=tm;r=t*Math.tan(th/2);}
+  const ch=kinds&&kinds[i]==='chamfer';let t=ch?r:r/Math.tan(th/2);const tm=Math.min(la,lb)*0.499;if(t>tm){t=tm;r=t*Math.tan(th/2);if(warn)warn.push(i);}
   const T1=[P[0]+da[0]*t,P[1]+da[1]*t],T2=[P[0]+db[0]*t,P[1]+db[1]*t];
+  if(ch){out.push(T1,T2);continue;}
   let bx=da[0]+db[0],by=da[1]+db[1];const bl=Math.hypot(bx,by);bx/=bl;by/=bl;
   const cd=r/Math.sin(th/2),C=[P[0]+bx*cd,P[1]+by*cd];
   const a1=Math.atan2(T1[1]-C[1],T1[0]-C[0]);let sw=Math.atan2(T2[1]-C[1],T2[0]-C[0])-a1;
@@ -482,8 +483,8 @@ function roundPoly(pts,rads){
 }
 function profileCS(p){
  if((p.type==='rect'||p.type==='poly')&&hasCr(p)){const pts=cornerPts(p);if(!pts||pts.length<3)return null;
-  const base=p.type==='rect'?Math.max(0,N(p.r)):0,rads=pts.map((_,i)=>p.cr[i]!=null&&N(p.cr[i])>0?N(p.cr[i]):base);
-  return G(new W.CrossSection([roundPoly(pts,rads)],'NonZero'));}
+  const base=p.type==='rect'?Math.max(0,N(p.r)):0,rads=pts.map((_,i)=>p.cr[i]!=null&&N(p.cr[i])>0?N(p.cr[i]):base),kinds=pts.map((_,i)=>p.ct&&p.ct[i]),warn=[];
+  const out=G(new W.CrossSection([roundPoly(pts,rads,kinds,warn)],'NonZero'));CRW.set(p._owner||p,warn);return out;}
  const C=W.CrossSection, x=N(p.x), y=N(p.y);
  switch(p.type){
   case 'rect':{const w=Math.abs(N(p.w)),h=Math.abs(N(p.h));if(!(w>0&&h>0))return null;const r=Math.max(0,Math.min(N(p.r),w/2-0.001,h/2-0.001));
@@ -744,7 +745,7 @@ function makeTool(f,body){
   case 'loft':return loftTool(f);
   case 'box':{const w=Math.abs(N(f.w)),d=Math.abs(N(f.d)),h=Math.abs(N(f.h));if(!(w&&d&&h))throw new Error('Mål skal være større end 0');const em=edgeMods(f.id);
    if(!em&&!hasCr(f))return G(G(M.cube([w,d,h],!!f.center)).translate([N(f.x),N(f.y),N(f.z)]));
-   const bcs=profileCS({type:'rect',x:f.center?0:w/2,y:f.center?0:d/2,w,h:d,r:0,a:0,cr:f.cr||{}});
+   const bcs=profileCS({type:'rect',x:f.center?0:w/2,y:f.center?0:d/2,w,h:d,r:0,a:0,cr:f.cr||{},ct:f.ct||{},_owner:f});
    let m=roundedExtrude(bcs,h,em);if(f.center)m=G(m.translate([0,0,-h/2]));return G(m.translate([N(f.x),N(f.y),N(f.z)]));}
   case 'cyl':{const r1=Math.abs(N(f.d))/2,r2=Math.abs(N(f.d2===''||f.d2==null?f.d:f.d2))/2,h=Math.abs(N(f.h));if(!h||(!r1&&!r2))throw new Error('Mål skal være større end 0');
    const em=edgeMods(f.id);if(em&&Math.abs(r1-r2)>1e-9)throw new Error('Afrunding virker kun på lige cylindre (samme diameter top og bund)');
@@ -769,12 +770,12 @@ function schedule(){clearTimeout(rbT);rbT=setTimeout(rebuild,40);}
 function rebuild(){
  if(!W)return;
  const t0=performance.now();
- const st={},cs={},refs={},tools={};let body=null,ghost=null;R.cs=cs;R.pull={};R.loftPath={};
+ const st={},cs={},refs={},tools={};let body=null,ghost=null;R.cs=cs;R.pull={};R.loftPath={};R.skPolys={};
  const end=endIdx();
  P.features.forEach((f,i)=>{
   if(i>=end||f.off)return;
   try{
-   if(f.type==='sketch'){cs[f.id]=sketchCS(f.profiles||[]);if(body)try{refs[f.id]=projectBody(body,f.plane,f.frame)}catch(e){}st[f.id]=cs[f.id]?'ok':'Skitsen er tom';if(!cs[f.id])st[f.id]='tom';return;}
+   if(f.type==='sketch'){cs[f.id]=sketchCS(f.profiles||[]);R.skPolys[f.id]=cs[f.id]?cs[f.id].toPolygons():null;if(body)try{refs[f.id]=projectBody(body,f.plane,f.frame)}catch(e){}st[f.id]=cs[f.id]?'ok':'Skitsen er tom';if(!cs[f.id])st[f.id]='tom';return;}
    if(f.type==='pattern'||f.type==='cpattern'){
     const t=tools[f.ref];if(!t)throw new Error('Vælg en feature at gentage (hul, ekstrudering …)');
     const copies=[];
@@ -1076,43 +1077,106 @@ function createPull(){
  if(!FS||!FS.info){hint('Klik først på en plan flade på emnet');setTimeout(()=>hint(''),2500);return;}
  const f=addFeat('pull',{seed:FS.seed.map(r2),n:FS.n.slice(),fills:FS.fills.map(p=>p.map(r2))});FS=null;commit();sel=f.id;rebuild();renderProps();
 }
-/* ---- hjørne-radius: klik på et hjørne på emnet ---- */
-const CM={on:false,r:3,picks:[]};
+/* ---- afrund / affas: vælg kanter og hjørner ---- */
+const CM={on:false,kind:'round',r:3,picks:[],touched:new Set(),failed:[]};
+const emG=new THREE.Group();scene.add(emG);
+const matEO=new THREE.LineBasicMaterial({color:0xff7a1a,depthTest:false}),matER=new THREE.LineBasicMaterial({color:0xe5533f,depthTest:false});
 function w2s(sk,p){
  if(sk.plane==='F'&&sk.frame){const w=v3.sub(p,sk.frame.o);return [v3.dot(w,sk.frame.u),v3.dot(w,sk.frame.v)];}
  return sk.plane==='XZ'?[p[0],p[2]]:sk.plane==='YZ'?[p[1],p[2]]:[p[0],p[1]];
 }
-function cornerTargets(){ // alle hjørner der kan afrundes: [{f, prof, corners:[[u,v]..], toLocal}]
- const end=endIdx(),out=[];
- P.features.forEach((f,i)=>{if(i>=end||f.off||R.st[f.id]!=='ok')return;
-  if(f.type==='extrude'){const sk=feat(f.sketch);if(!sk||sk.type!=='sketch')return;
-   (sk.profiles||[]).forEach((p,pi)=>{const c=cornerPts(p);if(c&&c.length>=3)out.push({owner:sk,pi,prof:p,corners:c,loc:q=>w2s(sk,q)});});}
-  if(f.type==='box'){const w=Math.abs(N(f.w)),d=Math.abs(N(f.d)),cx=N(f.x)+(f.center?0:w/2),cy=N(f.y)+(f.center?0:d/2);
-   out.push({owner:f,pi:-1,prof:f,corners:cornerPts({type:'rect',x:cx,y:cy,w,h:d,a:0}),loc:q=>[q[0],q[1]]});}
- });
+function featLocal(f){
+ if(!f)return null;
+ if(f.type==='extrude'){const sk=feat(f.sketch);if(!sk||sk.type!=='sketch')return null;const b=sketchBasis(sk),d=N(f.dist),a=Math.abs(d),rev=(f.dir==='reverse')!==(d<0),st=N(f.start);
+  let z0,z1;if(f.dir==='sym'){z0=-a/2;z1=a/2;}else if(st&&st<a){[z0,z1]=rev?[-a,-st]:[st,a];}else [z0,z1]=rev?[-a,0]:[0,a];
+  return {f,owner:sk,loops:R.skPolys[sk.id]||[],z0,z1,toW:(x,y,z)=>[0,1,2].map(i=>b.o[i]+b.u[i]*x+b.v[i]*y+b.n[i]*z),toL:p=>{const w=v3.sub(p,b.o);return [v3.dot(w,b.u),v3.dot(w,b.v),v3.dot(w,b.n)];}};}
+ if(f.type==='box'){const w=Math.abs(N(f.w)),d=Math.abs(N(f.d)),h=Math.abs(N(f.h)),x0=N(f.x)-(f.center?w/2:0),y0=N(f.y)-(f.center?d/2:0),z0=N(f.z)-(f.center?h/2:0);
+  return {f,owner:f,loops:[[[x0,y0],[x0+w,y0],[x0+w,y0+d],[x0,y0+d]]],z0,z1:z0+h,toW:(x,y,z)=>[x,y,z],toL:p=>p.slice()};}
+ if(f.type==='cyl'&&Math.abs(N(f.d)-N(f.d2??f.d))<1e-9){const r=Math.abs(N(f.d))/2,h=Math.abs(N(f.h)),c=[N(f.x),N(f.y),N(f.z)];
+  const A=f.axis==='x'?{u:[0,1,0],v:[0,0,1],n:[1,0,0]}:f.axis==='y'?{u:[0,0,1],v:[1,0,0],n:[0,1,0]}:{u:[1,0,0],v:[0,1,0],n:[0,0,1]};
+  const ring=Array.from({length:64},(_,k)=>[r*Math.cos(k/64*2*Math.PI),r*Math.sin(k/64*2*Math.PI)]);
+  return {f,owner:f,loops:[ring],z0:0,z1:h,toW:(x,y,z)=>[0,1,2].map(i=>c[i]+A.u[i]*x+A.v[i]*y+A.n[i]*z),toL:p=>{const w=v3.sub(p,c);return [v3.dot(w,A.u),v3.dot(w,A.v),v3.dot(w,A.n)];}};}
+ return null;
+}
+function emFeatures(){const end=endIdx();return P.features.filter((f,i)=>i<end&&!f.off&&R.st[f.id]==='ok'&&FILLETABLE.includes(f.type)).map(featLocal).filter(Boolean);}
+function cornerList(L){ // [{pi,ci,pt}] for et feature
+ if(L.f.type==='box'){const w=Math.abs(N(L.f.w)),d=Math.abs(N(L.f.d));return cornerPts({type:'rect',x:L.loops[0][0][0]+w/2,y:L.loops[0][0][1]+d/2,w,h:d,a:0}).map((pt,ci)=>({pi:-1,ci,pt}));}
+ if(L.f.type==='extrude'){const out=[];(L.owner.profiles||[]).forEach((p,pi)=>{const c=cornerPts(p);if(c&&c.length>=3)c.forEach((pt,ci)=>out.push({pi,ci,pt}));});return out;}
+ return [];
+}
+function segDist(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l));return Math.hypot(p[0]-a[0]-dx*t,p[1]-a[1]-dy*t);}
+function emClick(e){
+ const hit=rayHit(e);if(!hit)return;const p=[hit.point.x,hit.point.y,hit.point.z];
+ const tol=Math.max(1,bounds().getSize(new THREE.Vector3()).length()/90);let best=null;
+ for(const L of emFeatures()){const q=L.toL(p);
+  for(const c of cornerList(L)){const pr=L.f.type==='box'?L.f:L.owner.profiles[c.pi],cr=pr.cr&&N(pr.cr[c.ci])||0,d=Math.hypot(q[0]-c.pt[0],q[1]-c.pt[1]);
+   if(d<Math.max(tol,cr*0.75)&&q[2]>L.z0-tol&&q[2]<L.z1+tol){const sc=d*0.8;if(!best||sc<best.sc)best={sc,key:'c:'+L.f.id+':'+c.pi+':'+c.ci};}}
+  let bd=Infinity;for(const pl of L.loops)for(let i=0;i<pl.length;i++)bd=Math.min(bd,segDist([q[0],q[1]],pl[i],pl[(i+1)%pl.length]));
+  if(bd<tol*1.6){for(const [z,w] of [[L.z1,'top'],[L.z0,'bot']]){const dz=Math.abs(q[2]-z);if(dz<tol*1.6){const sc=Math.max(dz,bd);if(!best||sc<best.sc)best={sc,key:'e:'+L.f.id+':'+w};}}}
+ }
+ if(!best){toast('Klik tættere på en kant eller et hjørne');return;}
+ const i=CM.picks.indexOf(best.key);if(i>=0)CM.picks.splice(i,1);else CM.picks.push(best.key);
+ CM.failed=[];drawEM();renderProps();
+}
+function emSelectAll(){
+ CM.picks=[];for(const L of emFeatures()){CM.picks.push('e:'+L.f.id+':top','e:'+L.f.id+':bot');for(const c of cornerList(L))CM.picks.push('c:'+L.f.id+':'+c.pi+':'+c.ci);}
+ CM.failed=[];drawEM();renderProps();
+}
+function emTarget(key){const [t,fid,a,b]=key.split(':');const f=feat(fid);if(!f)return null;
+ if(t==='c'){const pr=f.type==='box'?f:(feat(f.sketch)||{profiles:[]}).profiles[+a];return pr?{t,f,pr,ci:+b}:null;}
+ return {t,f,side:a};}
+function emName(key){const T=emTarget(key);if(!T)return key;return T.t==='c'?`${T.f.name}: hjørne ${T.ci+1}`:`${T.f.name}: ${T.side==='top'?'topkanter':'bundkanter'}`;}
+function emFillet(fid,create){let ff=P.features.find(x=>x.type==='fillet'&&x.ref===fid&&x.em);if(!ff&&create){const i=P.features.findIndex(x=>x.id===fid);ff={id:uid(),type:'fillet',name:'Kanter på '+(feat(fid)?.name||''),ref:fid,kind:CM.kind,size:CM.r,top:false,bottom:false,vertical:false,em:true};P.features.splice(i+1,0,ff);if(P.rollback!=null&&P.rollback>i)P.rollback++;}return ff;}
+function emApplyRaw(){
+ for(const k of CM.picks){const T=emTarget(k);if(!T)continue;
+  if(T.t==='c'){T.pr.cr=T.pr.cr||{};T.pr.cr[T.ci]=CM.r;T.pr.ct=T.pr.ct||{};if(CM.kind==='chamfer')T.pr.ct[T.ci]='chamfer';else delete T.pr.ct[T.ci];}
+  else{const ff=emFillet(T.f.id,true);ff.kind=CM.kind;ff.size=CM.r;if(T.side==='top')ff.top=true;else ff.bottom=true;}}
+ rebuild();
+}
+function emFailures(){
+ const out=[];for(const k of CM.picks){const T=emTarget(k);if(!T)continue;
+  if(T.t==='c'){const w=CRW.get(T.f.type==='box'?T.f:T.pr);if(w&&w.includes(T.ci))out.push(k);}
+  else if(R.st[T.f.id]&&R.st[T.f.id]!=='ok')out.push(k);}
  return out;
 }
-function cornerClick(e){
- const hit=rayHit(e);if(!hit)return;const p=[hit.point.x,hit.point.y,hit.point.z];
- const sz=bounds().getSize(new THREE.Vector3()).length();let best=null;
- for(const t of cornerTargets()){const q=t.loc(p);t.corners.forEach((c,ci)=>{const cr=t.prof.cr&&N(t.prof.cr[ci])||0,d=Math.hypot(q[0]-c[0],q[1]-c[1]),tol=Math.max(1.5,sz/60,cr*0.75);
-  if(d<tol&&(!best||d<best.d))best={t,ci,d};});}
- if(!best){toast('Klik tættere på et hjørne (en lodret kant)');return;}
- const pr=best.t.prof;pr.cr=pr.cr||{};
- const key=best.t.owner.id+':'+best.t.pi+':'+best.ci,ix=CM.picks.findIndex(x=>x.key===key);
- if(ix>=0){delete pr.cr[best.ci];CM.picks.splice(ix,1);}else{pr.cr[best.ci]=CM.r;CM.picks.push({key,owner:best.t.owner.id,pi:best.t.pi,ci:best.ci});}
- commit();rebuild();renderProps();
+function choose(text,opts){return new Promise(res=>{const d=$('dlg');$('dlgt').textContent=text;const acts=d.querySelector('.acts');const old=acts.innerHTML;
+ acts.innerHTML=opts.map((o,i)=>`<button class="btn ${i===0?'pri':''}" data-ch="${i}">${esc(o)}</button>`).join('');d.classList.add('on');
+ acts.onclick=e=>{const b=e.target.closest('[data-ch]');if(!b)return;d.classList.remove('on');acts.onclick=null;acts.innerHTML=old;res(+b.dataset.ch);};});}
+async function emApply(){
+ if(!CM.picks.length)return toast('Vælg først nogle kanter eller hjørner');
+ const before=JSON.stringify(P);emApplyRaw();
+ const fails=emFailures();CM.failed=fails;
+ if(fails.length){drawEM();
+  const ch=await choose(`${fails.length} af de valgte kan ikke få ${CM.kind==='chamfer'?'affasning':'radius'} ${fmt(CM.r,2)} mm (vist med rødt): ${fails.slice(0,6).map(emName).join(', ')}${fails.length>6?' …':''}. Hvad skal vi gøre med dem?`,['Største mulige','Lad dem være skarpe','Fortryd det hele']);
+  if(ch===2){P=JSON.parse(before);CM.failed=[];rebuild();renderProps();drawEM();return;}
+  for(const k of fails){const T=emTarget(k);if(!T)continue;
+   if(T.t==='c'){if(ch===1){delete T.pr.cr[T.ci];if(T.pr.ct)delete T.pr.ct[T.ci];}} // "største mulige": hjørnet er allerede gjort så stort som muligt
+   else{const ff=emFillet(T.f.id,false);if(!ff)continue;
+    if(ch===1){if(T.side==='top')ff.top=false;else ff.bottom=false;}
+    else{const L=featLocal(T.f);const h=L?L.z1-L.z0:N(ff.size);ff.size=Math.max(0.1,Math.floor((h-0.01)*100)/100);}}}
+  P.features=P.features.filter(x=>!(x.em&&x.type==='fillet'&&!x.top&&!x.bottom&&!x.vertical));
+  rebuild();
+ }
+ commit();toast(fails.length?'Afrundet – resten er håndteret som valgt':`${CM.picks.length} kant${CM.picks.length===1?'':'er'} ${CM.kind==='chamfer'?'affaset':'afrundet'}`);
+ CM.picks=[];CM.failed=[];drawEM();renderProps();
 }
-function setCornerR(r){
- CM.r=r;for(const k of CM.picks){const o=feat(k.owner);if(!o)continue;const pr=k.pi<0?o:o.profiles[k.pi];if(pr){pr.cr=pr.cr||{};pr.cr[k.ci]=r;}}
- schedule();
+function drawEM(){
+ disposeGroup(emG);if(!CM.on)return dirty();
+ const line=(pts,mat)=>{const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(p=>new THREE.Vector3(...p))),mat);l.renderOrder=10;emG.add(l);};
+ for(const k of CM.picks){const T=emTarget(k);if(!T)continue;const L=featLocal(T.f);if(!L)continue;const mat=CM.failed.includes(k)?matER:matEO;
+  if(T.t==='c'){const c=cornerList(L).find(x=>x.ci===T.ci&&(T.f.type==='box'||L.owner.profiles[x.pi]===T.pr));if(c)line([L.toW(c.pt[0],c.pt[1],L.z0),L.toW(c.pt[0],c.pt[1],L.z1)],mat);}
+  else{const z=T.side==='top'?L.z1:L.z0;for(const pl of L.loops)line([...pl,pl[0]].map(q=>L.toW(q[0],q[1],z)),mat);}}
+ dirty();
 }
-function toggleCorner(on){CM.on=on;CM.picks=[];if(on){MS.on&&toggleMeasure(false);FS=null;sel=null;drawFace();}document.querySelector('[data-act=corner]').classList.toggle('on',on);hint(on?'Hjørne-radius: klik på hjørnerne (de lodrette kanter) på emnet':'');renderProps();}
+function toggleCorner(on,kind){CM.on=on;CM.picks=[];CM.failed=[];if(kind)CM.kind=kind;
+ if(on){MS.on&&toggleMeasure(false);FS=null;sel=null;drawFace();}
+ document.querySelector('[data-act=corner]').classList.toggle('on',on&&CM.kind==='round');document.querySelector('[data-act=chamferm]').classList.toggle('on',on&&CM.kind==='chamfer');
+ hint(on?'Klik på kanter og hjørner (eller "Vælg hele emnet"), skriv radius og tryk Anvend':'');drawEM();updateGizmo();renderProps();}
 let down=null;
 cv.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};});
 cv.addEventListener('pointerup',e=>{if(!down)return;const moved=Math.hypot(e.clientX-down.x,e.clientY-down.y)>4;down=null;if(moved||e.button!==0)return;
  if(MS.on){const p=pick(e);if(!p)return;if(MS.pts.length>=2)MS.pts=[];MS.pts.push(p);drawMeasure();hint(MS.pts.length===1?'Klik på punkt 2':'Klik igen for at starte en ny måling');return;}
- if(CM.on){cornerClick(e);return;}
+ if(CM.on){emClick(e);return;}
  faceClick(e);});
 
 function hint(t){const e=$('hint');e.textContent=t||'';e.style.display=t?'block':'none';}
@@ -1149,7 +1213,7 @@ $('tlf').ondblclick=e=>{const b=e.target.closest('[data-tf]');const f=b&&feat(b.
 document.querySelectorAll('[data-tl]').forEach(b=>b.onclick=()=>{const n=P.features.length,e=endIdx();const t=b.dataset.tl;
  let v=t==='start'?0:t==='end'?n:t==='back'?Math.max(0,e-1):Math.min(n,e+1);P.rollback=v>=n?null:v;commit();rebuild();});
 
-function select(id){sel=id;FS=null;if(CM.on){CM.on=false;CM.picks=[];document.querySelector('[data-act=corner]').classList.remove('on');hint('');}MS.on&&toggleMeasure(false);rebuild();renderProps();if(innerWidth<=900)$('props').classList.remove('hide');}
+function select(id){sel=id;FS=null;if(CM.on){CM.on=false;CM.picks=[];disposeGroup(emG);document.querySelectorAll('[data-act=corner],[data-act=chamferm]').forEach(b=>b.classList.remove('on'));hint('');}MS.on&&toggleMeasure(false);rebuild();renderProps();if(innerWidth<=900)$('props').classList.remove('hide');}
 function refsFor(f,kind){
  const i=P.features.indexOf(f);
  return P.features.slice(0,i).filter(x=>kind==='sk'?x.type==='sketch':kind==='fr'?FILLETABLE.includes(x.type):TOOLTYPES.includes(x.type));
@@ -1165,12 +1229,16 @@ function fieldHTML(f,[k,l,t,opts]){
 function renderProps(){
  const f=sel&&feat(sel),pb=$('pbody');
  if(CM.on){
-  pb.innerHTML=`<div style="display:flex;align-items:center;gap:6px;color:var(--mute);font-size:12.5px">${ic('corner','width="18" height="18"')} Hjørne-radius</div>
-  <p style="margin:6px 0;font-weight:600;font-size:15px">${CM.picks.length?CM.picks.length+' hjørne'+(CM.picks.length===1?'':'r')+' afrundet':'Klik på et hjørne'}</p>
-  <label class="fld"><span>Radius (mm)</span><input type="number" step="0.5" min="0" id="cmr" value="${CM.r}"></label>
-  <p class="tip">Klik på de lodrette kanter (hjørnerne) på klodser, kasser og ekstruderinger. Klik igen på et hjørne for at gøre det skarpt igen. Radius gælder alle hjørner, du har klikket på her.</p>
-  <div class="acts"><button class="btn pri" id="cmdone">Færdig</button></div>`;
-  $('cmr').oninput=e=>{const v=Math.max(0,+e.target.value||0);setCornerR(v);};$('cmr').onchange=commit;$('cmdone').onclick=()=>toggleCorner(false);return;
+  const nE=CM.picks.filter(k=>k[0]==='e').length,nC=CM.picks.length-nE,ch=CM.kind==='chamfer';
+  pb.innerHTML=`<div style="display:flex;align-items:center;gap:6px;color:var(--mute);font-size:12.5px">${ic(ch?'chamfer':'fillet','width="18" height="18"')} ${ch?'Affas':'Afrund'} kanter</div>
+  <p style="margin:6px 0;font-weight:600;font-size:15px">${CM.picks.length?`${nE?nE+' kant'+(nE===1?'':'er'):''}${nE&&nC?' og ':''}${nC?nC+' hjørne'+(nC===1?'':'r'):''} valgt`:'Klik på kanter og hjørner'}</p>
+  <label class="fld"><span>Type</span><select id="cmk"><option value="round" ${ch?'':'selected'}>Afrunding</option><option value="chamfer" ${ch?'selected':''}>Affasning</option></select></label>
+  <label class="fld"><span>${ch?'Størrelse':'Radius'} (mm)</span><input type="number" step="0.5" min="0.1" id="cmr" value="${CM.r}"></label>
+  <div class="acts"><button class="btn pri" id="cmapply">Anvend</button><button class="btn" id="cmall">Vælg hele emnet</button><button class="btn" id="cmclr">Ryd valg</button><button class="btn" id="cmdone">Færdig</button></div>
+  ${CM.failed.length?`<div class="err">Kan ikke få ${fmt(CM.r,2)} mm: ${CM.failed.map(emName).map(esc).join(', ')}</div>`:''}
+  <p class="tip">Klik på en kant langs toppen eller bunden for at vælge den rundt, og på en lodret kant for at vælge det hjørne. Klik igen for at fravælge. Valgte kanter er orange.</p>`;
+  $('cmr').oninput=e=>{CM.r=Math.max(0.1,+e.target.value||0);};$('cmk').onchange=e=>{CM.kind=e.target.value;toggleCorner(true,CM.kind);};
+  $('cmapply').onclick=emApply;$('cmall').onclick=emSelectAll;$('cmclr').onclick=()=>{CM.picks=[];CM.failed=[];drawEM();renderProps();};$('cmdone').onclick=()=>toggleCorner(false);return;
  }
  if(!f&&FS&&FS.curved){
   pb.innerHTML=`<div style="display:flex;align-items:center;gap:6px;color:var(--mute);font-size:12.5px">${ic('cyl','width="18" height="18"')} Rund flade valgt</div>
@@ -1261,7 +1329,8 @@ function create(type){
  if(type==='pattern'||type==='cpattern'){const t=lastOf(TOOLTYPES);if(!t)return toast('Lav først et hul eller en anden feature at gentage');extra.ref=t.id;}
  if(type==='hole'&&R.info){extra.offset=Math.round(R.info.bb.max[2]*100)/100;}
  if(type==='mirror'&&!R.info)return toast('Der er ingen krop at spejle endnu');
- if(type==='fillet'||type==='chamfer'){const t=lastOf(FILLETABLE);if(!t)return toast('Lav først en ekstrudering, kasse eller cylinder');extra.ref=t.id;extra.kind=type==='fillet'?'round':'chamfer';extra._label=type==='fillet'?'Afrunding':'Affasning';
+ if(type==='chamfer'){toggleCorner(true,'chamfer');return;}
+ if(type==='fillet'){const t=lastOf(FILLETABLE);if(!t)return toast('Lav først en ekstrudering, kasse eller cylinder');extra.ref=t.id;extra.kind=type==='fillet'?'round':'chamfer';extra._label=type==='fillet'?'Afrunding':'Affasning';
   if(R.info){const b=R.info.bb;extra.size=Math.max(0.5,Math.round(Math.min(b.max[0]-b.min[0],b.max[1]-b.min[1],b.max[2]-b.min[2])/8*2)/2);}type='fillet';}
  const f=addFeat(type,extra);commit();sel=f.id;rebuild();renderProps();
  if(R.info&&R.st[f.id]==='ok'&&!['hole','pattern','cpattern','mirror'].includes(type)&&P.features.length===1)view(VIEWS.iso);
@@ -1277,7 +1346,8 @@ const ACT={
  new:async()=>{if(!HA&&!await ask('Start et nyt, tomt projekt? Det nuværende forsvinder, hvis du ikke har gemt det som fil.'))return;await flush();setProject(emptyProject(),null,true);toast('Nyt projekt');},
  projects:()=>openProjects(),
  share:()=>openShare(),
- corner:()=>toggleCorner(!CM.on),
+ corner:()=>toggleCorner(!(CM.on&&CM.kind==='round'),'round'),
+ chamferm:()=>toggleCorner(!(CM.on&&CM.kind==='chamfer'),'chamfer'),
  open:()=>$('fopen').click(),
  save:()=>saveFile(safeName()+'.json',JSON.stringify(P,null,1)),
  stl:()=>{if(!lastMesh)return toast('Der er ingen krop at eksportere');saveFile(safeName()+'.stl',makeSTL());}
@@ -1313,7 +1383,7 @@ document.addEventListener('keydown',e=>{
  if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();e.shiftKey?redo():undo();return;}
  if((e.ctrlKey||e.metaKey)&&k==='y'){e.preventDefault();redo();return;}
  if(e.ctrlKey||e.metaKey||e.altKey)return;
- if(k==='k')toggleCorner(!CM.on);else if(k==='q')createPull();else if(k==='s')create('sketch');else if(k==='e')create('extrude');else if(k==='h')create('hole');else if(k==='m')toggleMeasure(!MS.on);else if(k==='f')view(null);
+ if(k==='k')toggleCorner(!CM.on,'round');else if(k==='q')createPull();else if(k==='s')create('sketch');else if(k==='e')create('extrude');else if(k==='h')create('hole');else if(k==='m')toggleMeasure(!MS.on);else if(k==='f')view(null);
  else if((k==='delete'||k==='backspace')&&sel){e.preventDefault();delFeat(feat(sel));}
  else if(k==='escape'){if(CM.on)toggleCorner(false);else if(FS){FS=null;drawFace();renderProps();}else if(MS.on)toggleMeasure(false);else if(sel){sel=null;rebuild();renderProps();}}
 });

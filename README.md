@@ -12,7 +12,7 @@ Al 3D-beregning sker i browseren på den enhed, du bruger. Home Assistant viser 
 - **Trækpile**: klik på en plan flade og træk i pilen for at hæve/sænke den; klik på siden af en cylinder, et hul eller en skitse-cirkel og træk for at gøre den større eller mindre (Shift = fine trin).
 - **Forbind (loft)**: glidende overgang mellem to skitser på hver sin flade – fx fra en cirkel på toppen til en firkant på siden. Ret løbet med bue og flyt.
 - **Tekst**: på en plan flade eller rundt om en cylinder – indgraveret (fx 0,5 mm) eller ophøjet. Skrift med æ, ø og å (DejaVu Sans).
-- **Hjørne-radius**: klik på hjørnerne på emnet (eller i skitsen) og giv dem en radius.
+- **Afrund / Affas** (K): klik på flere kanter og hjørner – eller "Vælg hele emnet" – skriv radius og tryk Anvend. Kanter, der ikke kan få den radius, vises med rødt, og du vælger: største mulige, lad dem være skarpe, eller fortryd. I skitsen kan hjørner også afrundes direkte.
 - **Ændre**: rektangulært og cirkulært mønster, spejling, **afrunding** og **affasning** af top-, bund- og lodrette kanter.
 - **Tidslinje** som i Fusion: ret et mål, og resten opdaterer sig selv. Rul tilbage, slå trin fra, flyt rækkefølge.
 - **Inspicér**: snitvisning, målebånd, størrelse, volumen og vægt (PLA, PETG, aluminium).
