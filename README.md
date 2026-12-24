@@ -1,24 +1,29 @@
 # Formværk CAD
 
-Parametrisk 3D-tegneprogram i stil med Fusion 360 – kører i Home Assistant og åbnes i browseren på PC, tablet eller telefon.
+Parametrisk 3D-tegneprogram til Home Assistant – kører i Home Assistant og åbnes i browseren på PC, tablet eller telefon.
 
 Al 3D-beregning sker i browseren på den enhed, du bruger. Home Assistant viser kun appens filer og gemmer projekterne, så serveren ikke belastes.
 
-## Det kan den
-- **Skitser med mål** på XY-, XZ- og YZ-planet: linjer, rektangler (med hjørneradius), cirkler, polygoner og langhuller. En form inde i en anden bliver automatisk til et hul.
-- **Opret**: ekstrudér, drej, kasse, cylinder/kegle, kugle og hul (med forsænkning og undersænkning).
-- **Træk flade** (som Press Pull i Fusion): klik på en plan flade på emnet og forlæng den (eller tryk den ind). Huller i fladen forbliver åbne – klik inde i et hul for at vælge det, så bliver det lukket.
-- **Skitse på flade / tangentplan**: klik på en plan eller rund flade og tegn direkte på den – fx en klods på siden af en cylinder (ekstruderingen sænkes automatisk lidt ind i emnet).
-- **Trækpile**: klik på en plan flade og træk i pilen for at hæve/sænke den; klik på siden af en cylinder, et hul eller en skitse-cirkel og træk for at gøre den større eller mindre (Shift = fine trin).
-- **Forbind (loft)**: glidende overgang mellem to skitser på hver sin flade – fx fra en cirkel på toppen til en firkant på siden. Ret løbet med bue og flyt.
-- **Tekst**: på en plan flade eller rundt om en cylinder – indgraveret (fx 0,5 mm) eller ophøjet. Skrift med æ, ø og å (DejaVu Sans).
-- **Afrund / Affas** (K): klik på flere kanter og hjørner – eller "Vælg hele emnet" – skriv radius og tryk Anvend. Kanter, der ikke kan få den radius, vises med rødt, og du vælger: største mulige, lad dem være skarpe, eller fortryd. I skitsen kan hjørner også afrundes direkte.
-- **Ændre**: rektangulært og cirkulært mønster, spejling, **afrunding** og **affasning** af top-, bund- og lodrette kanter.
-- **Tidslinje** som i Fusion: ret et mål, og resten opdaterer sig selv. Rul tilbage, slå trin fra, flyt rækkefølge.
-- **Inspicér**: snitvisning, målebånd, størrelse, volumen og vægt (PLA, PETG, aluminium).
-- **Projekter** gemmes i Home Assistant og følger dig mellem PC og telefon. Eksport til **STL** til 3D-print og import/eksport af projektfiler (.json).
+## Sådan arbejder man
+1. **Tegn** en flad form med mål – på et plan eller direkte på en flade på emnet.
+2. **Giv den form**: træk i pilen for at give højde, drej den rundt om en akse, eller forbind to tegninger.
+3. **Bearbejd**: bor huller, rund kanter, skriv tekst, og gentag i rækker eller i ring.
+4. **Gem til 3D-print** som 3MF eller STL.
 
-- **🔗 Del**: link og QR-kode til at åbne appen på telefon, tablet og PC (med vejledning til at lægge den på hjemmeskærmen), link direkte til et projekt, og send STL- eller projektfil.
+Klik på en flade, en kant eller en skitse, så viser Formværk, hvad man kan gøre med netop den. Alle værktøjer virker ens: panel til højre, direkte visning på emnet, og **Færdig** eller **Annuller**.
+
+## Det kan den
+- **Startside** med otte skabeloner, der kan rettes til egne mål.
+- **Skitser**: linjer, rektangler, cirkler, mangekanter, langhuller og runde hjørner. Fanger selv hjørner, midter og kanter. Klik på et mål, og skriv det rigtige tal. En form inde i en anden bliver til et hul.
+- **Giv form**: ekstrudér, drej, forbind (fra rund til firkantet med justerbart løb), kasse, cylinder, kegle og kugle.
+- **Huller** til M-skruer og træskruer – lige, undersænket eller forsænket – med afstand til kanterne.
+- **Træk flade** ud eller ind med pilen. Huller i fladen følger med åbne, eller lukkes ved at klikke i dem.
+- **Afrund og affas** én kant, flere eller hele emnet. Kanter, der ikke kan få målet, vises, og man vælger, om de skal være skarpe eller størst mulige.
+- **Tekst** på en flade eller rundt om en cylinder, indgraveret eller ophøjet.
+- **Rækker, ring og spejling.** **Mål** og **snit** til at kontrollere emnet.
+- **Tidslinje og byggetrin**: ret et mål i et tidligere trin, og resten følger med. Spol tilbage, flyt, slå fra eller omdøb.
+- **Projekter** gemmes i Home Assistant og følger med mellem PC, tablet og telefon. **Del** med link og QR-kode.
+- Lyst og mørkt udseende, egen telefonudgave, søgning efter værktøj med Ctrl+K, og regnestykker i alle talfelter.
 
 Projekterne ligger i `/config/formvaerk/projekter/`.
 
@@ -30,4 +35,7 @@ Projekterne ligger i `/config/formvaerk/projekter/`.
 Appen findes derefter i sidemenuen under **Formværk** og på adressen `https://<din-home-assistant>/formvaerk-app/index.html`
 (kort adresse: `/formvaerk-start`).
 
-Bygget med [three.js](https://threejs.org) og [Manifold](https://github.com/elalish/manifold) (begge MIT/Apache-licens, se `www/lib`).
+## Kildekode
+Appen samles af filerne i `src/` med `python3 src/build.py`. Ret i `src/`, ikke i `www/index.html`.
+
+Bygget med [three.js](https://threejs.org) og [Manifold](https://github.com/elalish/manifold) (MIT og Apache-licens, se `www/lib`). Skrifttypen er [Geist](https://github.com/vercel/geist-font) (OFL).

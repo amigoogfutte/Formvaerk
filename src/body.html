@@ -1,0 +1,52 @@
+<div id="app" class="henter">
+ <header id="bar">
+  <button id="bfil" class="logo" aria-haspopup="menu"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2.5 28 9.5v13L16 29.5 4 22.5v-13z" fill="#ff7a1a"/><path d="M16 2.5 28 9.5l-12 7-12-7z" fill="#ffc091"/><path d="M16 16.5v13L4 22.5v-13z" fill="#c4540a"/></svg><b>Formværk</b><span class="fil">Fil</span></button>
+  <button class="bb" data-cmd="projects"><span data-ui="folder"></span><span>Projekter</span></button>
+  <button class="bb" data-cmd="new"><span data-ui="new"></span><span>Ny</span></button>
+  <i class="sep"></i>
+  <button class="bb ik" id="bundo" data-tip="Fortryd (Ctrl+Z)" aria-label="Fortryd"><span data-ui="undo"></span></button>
+  <button class="bb ik" id="bredo" data-tip="Gentag (Ctrl+Y)" aria-label="Gentag"><span data-ui="redo"></span></button>
+  <div class="mid"><input id="pname" aria-label="Projektets navn" value="" spellcheck="false" autocomplete="off"><button id="sync" class="sync"><i></i><span>Forbinder …</span></button></div>
+  <button id="bsoeg" class="soeg"><span data-ui="search"></span><span>Søg værktøj</span><kbd>Ctrl K</kbd></button>
+  <button class="bb ik bred" data-cmd="help" aria-label="Hjælp"><span data-ui="help"></span></button>
+  <button class="bb bred" data-cmd="share"><span data-ui="share"></span><span>Del</span></button>
+  <button class="bb pri" data-cmd="print"><span data-ti="print"></span><span>3D-print</span></button>
+ </header>
+ <nav id="ribbon" aria-label="Værktøjer"></nav>
+ <main id="main">
+  <aside id="side" aria-label="Model">
+   <div id="vis"></div>
+   <h2>Byggetrin <span id="trinantal"></span></h2>
+   <div id="trin"></div>
+  </aside>
+  <div id="vp">
+   <canvas id="cv" aria-label="3D-visning af emnet"></canvas>
+   <div id="vkube" aria-label="Visningsterning: klik på en side for at se emnet derfra"></div>
+   <div id="vknap"><button id="bhome" data-tip="Vis emnet skråt fra oven" aria-label="Standardvisning"><span data-ui="home"></span></button><button id="bfit" data-tip="Vis hele emnet (F)" aria-label="Vis hele emnet"><span data-ui="fit"></span></button></div>
+   <div id="secp" hidden><span data-ti="section"></span><div class="sg"><button data-ax="x" class="on">X</button><button data-ax="y">Y</button><button data-ax="z">Z</button></div><input id="spos" type="range" min="0" max="1000" value="500" aria-label="Snittets placering"><output id="secv"></output><button class="ib" data-flip data-tip="Vend snittet" aria-label="Vend snittet"><span data-ui="flip"></span></button><button class="ib" data-secluk aria-label="Luk snit"><span data-ui="close"></span></button></div>
+   <div id="ctx" hidden></div>
+   <div id="gval" hidden><span id="gvalp"></span><input id="gvali" inputmode="decimal" autocomplete="off" aria-label="Mål"><i>mm</i></div>
+   <div id="glabel" hidden></div><div id="mlabel" hidden></div>
+   <div id="hint" hidden></div>
+   <div id="start" hidden></div>
+   <div id="load"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2.5 28 9.5v13L16 29.5 4 22.5v-13z" fill="#ff7a1a"/><path d="M16 2.5 28 9.5l-12 7-12-7z" fill="#ffc091"/><path d="M16 16.5v13L4 22.5v-13z" fill="#c4540a"/></svg><p>Starter Formværk …</p></div>
+  </div>
+  <aside id="panel" aria-label="Egenskaber"></aside>
+ </main>
+ <footer id="tl" aria-label="Tidslinje">
+  <div class="tlk"><button data-tl="start" data-tip="Til begyndelsen" aria-label="Til begyndelsen"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5 9 12l10 7z"/></svg></button><button data-tl="tilbage" data-tip="Ét trin tilbage" aria-label="Ét trin tilbage"><svg viewBox="0 0 24 24"><path d="M17 5 7 12l10 7z"/></svg></button><button data-tl="frem" data-tip="Ét trin frem" aria-label="Ét trin frem"><svg viewBox="0 0 24 24"><path d="M7 5l10 7-10 7z"/></svg></button><button data-tl="slut" data-tip="Til slutningen" aria-label="Til slutningen"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button></div>
+  <div id="tlf"></div><span id="tltxt"></span>
+ </footer>
+ <nav id="dock" aria-label="Værktøjer"></nav>
+ <section id="sk" hidden aria-label="Skitse">
+  <div class="skr"><div class="skrw"><div class="skt" id="skt"></div></div><div class="skk"><button class="btn" id="skcancel">Annuller</button><button class="btn pri" id="skok"><span data-ui="check"></span><span>Færdig<em> med skitsen</em></span></button></div></div>
+  <div id="skopt" class="skopt"></div>
+  <div class="skm"><div id="skv"><canvas id="skc" tabindex="-1" aria-label="Tegneark"></canvas><div id="skin" hidden><input id="skini" inputmode="decimal" autocomplete="off" aria-label="Mål"></div><div id="skhint"></div><div id="skpos"></div><button id="skfit" class="ib" data-tip="Vis hele tegningen" aria-label="Vis hele tegningen"><span data-ui="fit"></span></button></div><aside id="skl"></aside></div>
+ </section>
+</div>
+<div id="flyout" role="menu"></div>
+<div id="tip" role="tooltip"></div>
+<div id="cmdk"><div class="ck" role="dialog" aria-label="Søg efter værktøj"><label><span data-ui="search"></span><input id="cmdi" placeholder="Hvad vil du gøre? Fx bor, rund kant, skrift" autocomplete="off" spellcheck="false"></label><div id="cmdl"></div></div></div>
+<div id="modal"></div>
+<div id="toast" role="status"></div>
+<input type="file" id="fopen" accept=".json,application/json" hidden>
