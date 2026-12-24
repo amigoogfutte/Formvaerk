@@ -195,6 +195,12 @@ function textCS(f){
  if(N(f.rot))cs=G(cs.rotate(N(f.rot)));
  return G(cs.translate([N(f.du),N(f.dv)]));
 }
+// Bogstavernes præcise kurver til CAD-filen: [[yderkant, hul, hul …], …] og teksten midte.
+function tekstBaner(f){
+ const font=getFont(f.font||'sans-fed');if(!font)throw new Error('vent');const size=Math.abs(N(f.size))||6,k=s=>s.curves.map(c=>(c.v3?[c.v0,c.v1,c.v2,c.v3]:c.v0?[c.v0,c.v1,c.v2]:[c.v1,c.v2]).flatMap(p=>[p.x,p.y]));
+ const b=[Infinity,Infinity,-Infinity,-Infinity],l=font.generateShapes(String(f.text||'').trim(),size).map(sh=>{for(const p of sh.extractPoints(8).shape){b[0]=Math.min(b[0],p.x);b[1]=Math.min(b[1],p.y);b[2]=Math.max(b[2],p.x);b[3]=Math.max(b[3],p.y);}return [k(sh),...sh.holes.map(k)];});
+ return {l,c:[(b[0]+b[2])/2,(b[1]+b[3])/2]};
+}
 function textTool(f){
  const cs=textCS(f),dep=Math.abs(N(f.depth))||0.5,cut=f.mode!=='emboss';
  const z0=cut?-dep:-Math.min(0.6,dep),z1=cut?0.8:dep;
@@ -260,8 +266,8 @@ function loftTool(f){
  let bs=0,bd=Infinity;for(let sft=0;sft<NP;sft++){let d=0;for(let i=0;i<NP;i+=2){const a=A2[i],b=B2[(i+sft)%NP];d+=(a[0]-b[0])**2+(a[1]-b[1])**2;}if(d<bd){bd=d;bs=sft;}}
  B2=B2.map((_,i)=>B2[(i+bs)%NP]);
  const tw=N(f.tw)*Math.PI/180,pos=new Float32Array((M+1)*NP*3);
- for(let k=0;k<=M;k++){const s=k/M,fr=frames[k],ang=tw*s,ca=Math.cos(ang),sa=Math.sin(ang),e=s*s*(3-2*s);
-  for(let i=0;i<NP;i++){let x=A2[i][0]*(1-e)+B2[i][0]*e,y=A2[i][1]*(1-e)+B2[i][1]*e;if(tw&&k<M){const x2=x*ca-y*sa;y=x*sa+y*ca;x=x2;}
+ for(let k=0;k<=M;k++){const s=k/M,fr=frames[k],ang=tw*s,ca=Math.cos(ang),sa=Math.sin(ang),cb=Math.cos(ang-tw),sb=Math.sin(ang-tw),e=s*s*(3-2*s);
+  for(let i=0;i<NP;i++){const a=A2[i],b=B2[i],x=(a[0]*ca-a[1]*sa)*(1-e)+(b[0]*cb-b[1]*sb)*e,y=(a[0]*sa+a[1]*ca)*(1-e)+(b[0]*sb+b[1]*cb)*e;
    const o=(k*NP+i)*3;for(let c=0;c<3;c++)pos[o+c]=fr.C[c]+fr.U[c]*x+fr.V[c]*y;}}
  const tri=[];
  for(let k=0;k<M;k++)for(let i=0;i<NP;i++){const a=k*NP+i,b=k*NP+(i+1)%NP,c=(k+1)*NP+i,d=(k+1)*NP+(i+1)%NP;tri.push(a,b,d,a,d,c);}

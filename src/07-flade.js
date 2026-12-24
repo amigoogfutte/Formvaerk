@@ -39,6 +39,7 @@ function lastOf(types,pred=()=>true){const a=P.features.slice(0,endIdx());for(le
 // Kan værktøjet bruges nu? Tom tekst = ja, ellers forklaringen.
 function mangler(k){
  const krop=!!R.info,sk=P.features.slice(0,endIdx()).filter(f=>f.type==='sketch'&&!f.off&&R.cs[f.id]!==undefined&&(f.profiles||[]).length).length;
+ if(['save','saveas'].includes(k)&&!P.features.length)return 'Der er ikke noget at gemme endnu';
  if(['hole','pull','fillet','chamfer','text','mirror','measure','section','print'].includes(k)&&!krop)return 'Lav først et emne, fx med Skitse eller Kasse';
  if(k==='extrude'&&!sk&&!(FS&&FS.info))return 'Tegn først en skitse';if(k==='revolve'&&!sk)return 'Tegn først en skitse';if(k==='loft'&&sk<2)return 'Tegn først to skitser – fx en på hver sin flade';
  if((k==='pattern'||k==='cpattern')&&!lastOf(TOOLTYPES))return 'Lav først det hul eller den form, der skal gentages';return '';
@@ -46,7 +47,7 @@ function mangler(k){
 function run(k){
  lukFlyout();const m=mangler(k);
  if(m){if(k==='extrude'||k==='revolve'){toast('Tegn først en skitse');return run('sketch');}toast(m);return;}
- if(SK.open&&!['undo','redo','help'].includes(k)){if(['settings','projects','new','open','print','share','save'].includes(k))return toast('Gør først skitsen færdig');return;}
+ if(SK.open&&!['undo','redo','help'].includes(k)){if(['settings','projects','new','open','print','share','save','saveas'].includes(k))return toast('Gør først skitsen færdig');return;}
  const vs=sel&&feat(sel);
  switch(k){
   case 'sketch':if(FS)return sketchOnFace();return PICK.on&&PICK.cmd==='sketch'?pickLuk():pickStart('sketch');
@@ -63,8 +64,8 @@ function run(k){
   case 'mirror':return nytTrin('mirror');
   case 'measure':return MS.on?målLuk():målStart();
   case 'section':SEC.on=!SEC.on;$('secp').hidden=!SEC.on;applySection();return renderRibbon();
-  case 'print':return printDialog();case 'projects':return openProjects();case 'new':return nytProjekt();case 'open':return $('fopen').click();
-  case 'save':return saveFile(safeName()+'.json',JSON.stringify(P,null,1));case 'share':return openShare();case 'undo':return undo();case 'redo':return redo();case 'fit':return view(null);case 'settings':return indstillinger();case 'help':return hjælp();
+  case 'print':return printDialog();case 'projects':return openProjects();case 'new':return nytProjekt();case 'open':return åbnFil();
+  case 'save':return gem();case 'saveas':return gemSom();case 'share':return openShare();case 'undo':return undo();case 'redo':return redo();case 'fit':return view(null);case 'settings':return indstillinger();case 'help':return hjælp();
  }
 }
 function ekstrudér(s){const sag=s.plane==='F'?sagUnder(s):0;return nytTrin('extrude',{sketch:s.id,dist:10,start:sag>0.01?-Math.round((sag+0.3)*100)/100:0});}

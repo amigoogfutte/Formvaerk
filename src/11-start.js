@@ -1,6 +1,6 @@
 /* ---------- start ---------- */
 async function start(){
- if(/[?&]debug\b/.test(location.search))window.__fv={get P(){return P},set P(v){P=v;last=JSON.stringify(P);},get R(){return R},get FS(){return FS},get sel(){return sel},CM,SK,GZ,MS,PICK,SET,VIEWS,run,view,rebuild:()=>{rebuild();renderPanel();renderRibbon();},billede,grupper,make3MF,get lastMesh(){return lastMesh},SKAB,toPX,proj:(x,y,z)=>{const s=skærm([x,y,z]),r=cv.getBoundingClientRect();return [r.left+s[0],r.top+s[1]];}};
+ if(/[?&]debug\b/.test(location.search))window.__fv={get P(){return P},set P(v){P=v;last=JSON.stringify(P);},get R(){return R},get FS(){return FS},get sel(){return sel},CM,SK,GZ,MS,PICK,SET,VIEWS,run,view,rebuild:()=>{rebuild();renderPanel();renderRibbon();},billede,grupper,make3MF,get lastMesh(){return lastMesh},cadOpgave,SKAB,toPX,proj:(x,y,z)=>{const s=skærm([x,y,z]),r=cv.getBoundingClientRect();return [r.left+s[0],r.top+s[1]];}};
  bygRibbon();try{await document.fonts.load('600 44px Geist');}catch(e){}
  gitter.visible=SET.gitter;setTema();await handleLoginReturn();
  P=loadLocal();if(P&&(!P.id||!Array.isArray(P.features)))P=P.features?Object.assign(P,{id:newPid()}):null;

@@ -26,6 +26,7 @@ import {{Line2}} from 'three/addons/lines/Line2.js';
 import {{LineGeometry}} from 'three/addons/lines/LineGeometry.js';
 import {{LineMaterial}} from 'three/addons/lines/LineMaterial.js';
 import Module from 'manifold';
+const VERSION='{ver}';
 {{
 {js}
 }}
@@ -38,5 +39,14 @@ with tempfile.NamedTemporaryFile("w", suffix=".mjs", delete=False) as f:
 r = subprocess.run(["node", "--check", f.name], capture_output=True, text=True)
 if r.returncode:
     sys.exit(r.stderr[:1500])
+# CAD-delen kører i sin egen tråd og ligger derfor i en fil for sig.
+cad = "\n".join((S / "cad" / n).read_text("utf-8") for n in ("byg.js", "filer.js", "arbejder.js"))
+cad = "// Samlet af src/build.py – ret i src/cad/, ikke her.\nimport {OcctKernel} from './lib/occt/index.js';\n" + re.sub(r"^export (function|const)", r"\1", cad, flags=re.M)
+with tempfile.NamedTemporaryFile("w", suffix=".mjs", delete=False) as f:
+    f.write(cad)
+r = subprocess.run(["node", "--check", f.name], capture_output=True, text=True)
+if r.returncode:
+    sys.exit(r.stderr[:1500])
+(UD.parent / "cad.js").write_text(cad, "utf-8")
 UD.write_text(side, "utf-8")
 print("skrevet", UD.name, round(len(side) / 1024), "kB, version", ver)

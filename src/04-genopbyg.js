@@ -3,6 +3,15 @@ let rbT=0;
 function schedule(){clearTimeout(rbT);rbT=setTimeout(rebuild,40);}
 // Det valgte trin vises farvet. Ved udskæring kun den del, der faktisk bliver skåret væk.
 function skygge(før,tool,op){if(op!=='cut'||!før||!tool)return tool;const x=G(før.intersect(tool));return x.isEmpty()?tool:x;}
+// Når emnet skal gemmes som CAD-fil, samles målene for hvert trin op her (se src/cad/byg.js).
+let FANG=null;
+const maskeAf=m=>{const g=m.getMesh();if(g.numProp===3)return {pos:Float32Array.from(g.vertProperties),idx:Uint32Array.from(g.triVerts)};const n=g.vertProperties.length/g.numProp,p=new Float32Array(n*3);for(let i=0;i<n;i++)for(let k=0;k<3;k++)p[i*3+k]=g.vertProperties[i*g.numProp+k];return {pos:p,idx:Uint32Array.from(g.triVerts)};};
+function samlTrin(f,tool,op,body){
+ const kasse=m=>{const b=m.boundingBox();return [...b.min,...b.max];},t={op},M={};if(tool){t.vol=tool.volume();t.bb=kasse(tool);M.t=maskeAf(tool);}
+ if(body&&!body.isEmpty()){t.kvol=body.volume();t.kbb=kasse(body);M.k=maskeAf(body);}
+ if(f.type==='text')t.txt=tekstBaner(f);if(f.type==='loft'){const s=loftSetup(f);t.loft={la:s.la,lb:s.lb,ba:s.ba,bb:s.bb,gA:s.gA,gB:s.gB,Pc:s.Pc};}
+ FANG.trin[f.id]=t;FANG.maske[f.id]=M;
+}
 function rebuild(){
  if(!W)return;
  const t0=performance.now();
@@ -21,7 +30,7 @@ function rebuild(){
      const c=f.axis==='x'?[0,N(f.cx),N(f.cy)]:f.axis==='y'?[N(f.cx),0,N(f.cy)]:[N(f.cx),N(f.cy),0];
      for(let k=1;k<n;k++)copies.push(G(G(G(t.tool.translate(c.map(v=>-v))).rotate(axisRot(f.axis,step*k))).translate(c)));}
     const før=body;let u=null;for(const c of copies){body=apply(body,c,t.op);u=u?G(u.add(c)):c;}
-    if(f.id===sel)ghost=skygge(før,u,t.op);
+    if(f.id===sel)ghost=skygge(før,u,t.op);if(FANG)samlTrin(f,null,t.op,body);
     st[f.id]='ok';return;
    }
    if(f.type==='fillet'){const t=feat(f.ref);if(!t||!FILLETABLE.includes(t.type))throw new Error('Vælg en ekstrudering, kasse eller cylinder');if(!(N(f.size)>0))throw new Error('Størrelsen skal være større end 0');if(!f.top&&!f.bottom&&!f.vertical)throw new Error('Vælg hvilke kanter');
@@ -30,14 +39,14 @@ function rebuild(){
     if(!body)throw new Error('Der er ikke noget emne at spejle endnu');
     const n=f.plane==='XY'?[0,0,1]:f.plane==='XZ'?[0,1,0]:[1,0,0],o=N(f.offset);
     const mm=G(G(G(body.translate(n.map(v=>-v*o))).mirror(n)).translate(n.map(v=>v*o)));
-    const nyt=f.id===sel?G(mm.subtract(body)):null;body=G(body.add(mm));if(nyt)ghost=nyt;st[f.id]='ok';return;
+    const nyt=f.id===sel?G(mm.subtract(body)):null;body=G(body.add(mm));if(nyt)ghost=nyt;if(FANG)samlTrin(f,null,'join',body);st[f.id]='ok';return;
    }
    if(f.id===sel&&f.frame&&!f.wrap&&body&&(f.type==='hole'||f.type==='text'))try{R.flade[f.id]=fladeMål(body,f)}catch(e){}
    const tool=makeTool(f,body);if(!tool)throw new Error('Ukendt trin');
    tools[f.id]={tool,op:f.type==='text'?(f.mode==='emboss'?'join':'cut'):f.type==='pull'&&(!f.op||f.op==='auto')?(N(f.dist)>=0?'join':'cut'):(f.op||'cut')};
    if(f.type==='hole'){tools[f.id].op='cut';if(!body)throw new Error('Der er ikke noget at bore i endnu');}
    const before=body;body=apply(body,tool,tools[f.id].op);
-   if(f.id===sel)ghost=skygge(before,tool,tools[f.id].op);
+   if(f.id===sel)ghost=skygge(before,tool,tools[f.id].op);if(FANG&&(body||before))samlTrin(f,tool,tools[f.id].op,body);
    st[f.id]=(tools[f.id].op!=='join'&&!before)?'Der er ikke noget emne at skære i endnu':'ok';
   }catch(e){st[f.id]=String(e&&e.message||e);}
  });

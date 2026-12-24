@@ -4,6 +4,7 @@
   <button class="bb" data-cmd="projects"><span data-ui="folder"></span><span>Projekter</span></button>
   <button class="bb" data-cmd="new"><span data-ui="new"></span><span>Ny</span></button>
   <i class="sep"></i>
+  <span class="delt"><button class="bb" data-cmd="save" data-tip="Gem som CAD-fil (Ctrl+S)"><span data-ui="save"></span><span>Gem</span></button><button class="bb ik smal" id="bgemmer" aria-haspopup="menu" aria-label="Flere måder at gemme på"><span data-ui="chev"></span></button></span>
   <button class="bb ik" id="bundo" data-tip="Fortryd (Ctrl+Z)" aria-label="Fortryd"><span data-ui="undo"></span></button>
   <button class="bb ik" id="bredo" data-tip="Gentag (Ctrl+Y)" aria-label="Gentag"><span data-ui="redo"></span></button>
   <div class="mid"><input id="pname" aria-label="Projektets navn" value="" spellcheck="false" autocomplete="off"><button id="sync" class="sync"><i></i><span>Forbinder …</span></button></div>
@@ -49,4 +50,4 @@
 <div id="cmdk"><div class="ck" role="dialog" aria-label="Søg efter værktøj"><label><span data-ui="search"></span><input id="cmdi" placeholder="Hvad vil du gøre? Fx bor, rund kant, skrift" autocomplete="off" spellcheck="false"></label><div id="cmdl"></div></div></div>
 <div id="modal"></div>
 <div id="toast" role="status"></div>
-<input type="file" id="fopen" accept=".json,application/json" hidden>
+<input type="file" id="fopen" accept=".step,.stp,.json" hidden>

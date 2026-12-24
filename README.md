@@ -8,7 +8,7 @@ Al 3D-beregning sker i browseren på den enhed, du bruger. Home Assistant viser 
 1. **Tegn** en flad form med mål – på et plan eller direkte på en flade på emnet.
 2. **Giv den form**: træk i pilen for at give højde, drej den rundt om en akse, eller forbind to tegninger.
 3. **Bearbejd**: bor huller, rund kanter, skriv tekst, og gentag i rækker eller i ring.
-4. **Gem til 3D-print** som 3MF eller STL.
+4. **Gem** som CAD-fil (STEP), eller **gem til 3D-print** som 3MF eller STL.
 
 Klik på en flade, en kant eller en skitse, så viser Formværk, hvad man kan gøre med netop den. Alle værktøjer virker ens: panel til højre, direkte visning på emnet, og **Færdig** eller **Annuller**.
 
@@ -27,6 +27,23 @@ Klik på en flade, en kant eller en skitse, så viser Formværk, hvad man kan g�
 
 Projekterne ligger i `/config/formvaerk/projekter/`.
 
+## Gem, Gem som og Åbn
+Projektet gemmes hele tiden af sig selv i Home Assistant. **Gem** (Ctrl+S) og **Gem som** (Ctrl+Skift+S) laver en fil ved siden af, som andre programmer kan tegne videre på. I Chrome og Edge på computer skriver Gem i den samme fil hver gang; i andre browsere hentes eller deles filen.
+
+| Filtype | Til |
+|---|---|
+| **STEP** (standard) | Fusion, SolidWorks, Inventor, FreeCAD, Onshape, AutoCAD. Rigtige flader, huller og rundinger |
+| STEP, ældre udgave (AP203) | Ældre CAD-programmer |
+| BREP | FreeCAD, CadQuery, Gmsh |
+| DXF- og SVG-tegning (2D) | AutoCAD, LibreCAD, Inkscape, Illustrator, laserskærere. Vælg visninger eller en skitse |
+| 3MF, STL | 3D-print |
+| OBJ, Collada, DXF i 3D, GLB | Blender, Rhino, SketchUp, AutoCAD, visning på nettet |
+| Formværk-projekt (JSON) | Sikkerhedskopi |
+
+En STEP-fil fra Formværk har også projektet med, så den kan **åbnes igen** i Formværk med alle byggetrin. STEP-filer fra andre programmer kan ikke åbnes endnu.
+
+CAD-delen (cirka 7 MB) hentes først, når der gemmes som STEP, BREP eller tegning. Det kræver Chrome/Edge 114, Safari 17.2 eller Firefox 121 eller nyere.
+
 ## Installation
 1. HACS → ⋮ → **Brugerdefinerede repositories** → tilføj `https://github.com/amigoogfutte/Formvaerk` som type **Integration**.
 2. Installer **Formværk CAD** og genstart Home Assistant.
@@ -36,6 +53,6 @@ Appen findes derefter i sidemenuen under **Formværk** og på adressen `https://
 (kort adresse: `/formvaerk-start`).
 
 ## Kildekode
-Appen samles af filerne i `src/` med `python3 src/build.py`. Ret i `src/`, ikke i `www/index.html`.
+Appen samles af filerne i `src/` med `python3 src/build.py`. Ret i `src/`, ikke i `www/index.html` og `www/cad.js`.
 
-Bygget med [three.js](https://threejs.org) og [Manifold](https://github.com/elalish/manifold) (MIT og Apache-licens, se `www/lib`). Skrifttypen er [Geist](https://github.com/vercel/geist-font) (OFL).
+Bygget med [three.js](https://threejs.org) og [Manifold](https://github.com/elalish/manifold) (MIT og Apache-licens, se `www/lib`). CAD-filerne laves med [Open CASCADE Technology](https://dev.opencascade.org) gennem [occt-wasm](https://www.npmjs.com/package/occt-wasm) 5.28.0 (LGPL-2.1 med OCCT-undtagelse, uændret, se `www/lib/occt`). Skrifttypen er [Geist](https://github.com/vercel/geist-font) (OFL).

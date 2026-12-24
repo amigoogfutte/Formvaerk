@@ -89,12 +89,17 @@ function billede(w,h,{gennemsigtig=false,iso=false,type='image/webp',q=0.85}={})
 }
 const safeName=()=>(P.name||'model').replace(/[^\p{L}\p{N} _-]/gu,'').trim()||'model';
 const kanDele=()=>/iPhone|iPad|iPod|Android/.test(navigator.userAgent)&&!!navigator.canShare;
-const MIME={json:'application/json',stl:'model/stl','3mf':'model/3mf'};
+const MIME={json:'application/json',stl:'model/stl','3mf':'model/3mf',step:'model/step',brep:'model/brep',dxf:'image/vnd.dxf',svg:'image/svg+xml',obj:'model/obj',dae:'model/vnd.collada+xml',glb:'model/gltf-binary'};
+// Giver filen videre: del-vinduet på telefon, ellers en almindelig hentning.
 async function saveFile(name,data){
  const type=MIME[name.split('.').pop()]||'application/octet-stream',blob=new Blob([data],{type});
- if(kanDele()){try{const f=new File([blob],name,{type});if(navigator.canShare({files:[f]})){await navigator.share({files:[f]});return;}}catch(e){if(e&&e.name==='AbortError')return;}}
- const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Henter '+name);
+ if(kanDele()){const f=new File([blob],name,{type});let ok=false;try{ok=navigator.canShare({files:[f]});}catch(e){}
+  if(ok){try{await navigator.share({files:[f]});return true;}catch(e){if(e&&e.name==='AbortError')return false;
+   // Telefonen vil have et nyt tryk, når det har taget lidt tid at lave filen.
+   if(e&&e.name==='NotAllowedError')return new Promise(res=>{let sv=false;const b=modal('Filen er klar',`<p>${esc(name)}</p><div class="acts end"><button class="btn pri" id="delnu">${ui('share')}Gem eller del</button></div>`,{bred:440,ved:()=>res(sv)});$('delnu').onclick=async()=>{try{await navigator.share({files:[f]});sv=true;}catch(x){if(x&&x.name!=='AbortError'){hentNed(blob,name);sv=true;}}modalLuk();};});}}}
+ hentNed(blob,name);return true;
 }
+function hentNed(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);toast('Henter '+name);}
 function makeSTL({pos,idx}){
  const n=idx.length/3,buf=new ArrayBuffer(84+50*n),dv=new DataView(buf),hdr='Formvaerk CAD STL';for(let i=0;i<hdr.length;i++)dv.setUint8(i,hdr.charCodeAt(i));dv.setUint32(80,n,true);
  let o=84;const A=new THREE.Vector3(),B=new THREE.Vector3(),C=new THREE.Vector3(),nn=new THREE.Vector3(),t=new THREE.Vector3();
@@ -137,12 +142,10 @@ function syncName(){const i=$('pname');if(document.activeElement!==i)i.value=P.n
 $('pname').oninput=e=>{P.name=e.target.value;document.title=P.name+' – Formværk CAD';};
 $('pname').onchange=()=>{if(CM.on)kantLuk(false);P.name=$('pname').value.trim()||'Uden navn';$('pname').value=P.name;commit();};
 $('pname').onkeydown=e=>{if(e.key==='Enter'||e.key==='Escape')e.target.blur();e.stopPropagation();};
-$('bfil').onclick=e=>{e.stopPropagation();const s=smal();menu($('bfil'),[['new','Nyt projekt',()=>run('new')],['folder','Projekter',()=>run('projects')],null,['import','Importér projektfil',()=>run('open')],['export','Gem kopi som fil',()=>run('save')],['cube','Gem til 3D-print',()=>run('print'),'P'],null,...(s?[['search','Søg efter værktøj',()=>søg()]]:[]),['share','Del og enheder',()=>run('share')],['gear','Indstillinger',()=>run('settings')],['help','Hjælp',()=>run('help'),'?']]);};
+$('bfil').onclick=e=>{e.stopPropagation();const s=smal();menu($('bfil'),[['new','Nyt projekt',()=>run('new')],['folder','Projekter',()=>run('projects')],['import','Åbn fil …',()=>run('open'),TOUCH?'':'Ctrl+O'],null,['save','Gem',()=>run('save'),TOUCH?'':'Ctrl+S'],['save','Gem som …',()=>run('saveas'),TOUCH?'':'Ctrl+Skift+S'],['cube','Gem til 3D-print',()=>run('print'),TOUCH?'':'P'],null,...(s?[['search','Søg efter værktøj',()=>søg()]]:[]),['share','Del og enheder',()=>run('share')],['gear','Indstillinger',()=>run('settings')],['help','Hjælp',()=>run('help'),'?']]);};
 $('bsoeg').onclick=()=>søg();$('bundo').onclick=undo;$('bredo').onclick=redo;$('bfit').onclick=()=>view(null);$('bhome').onclick=()=>view(VIEWS.iso);
 $('secp').addEventListener('click',e=>{const b=e.target.closest('[data-ax]');if(b){SEC.ax=b.dataset.ax;$('secp').querySelectorAll('[data-ax]').forEach(x=>x.classList.toggle('on',x===b));applySection();}if(e.target.closest('[data-flip]')){SEC.flip=!SEC.flip;applySection();}if(e.target.closest('[data-secluk]'))run('section');});
 $('spos').oninput=e=>{SEC.pos=+e.target.value;applySection();};
-$('fopen').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;let d;try{d=JSON.parse(await file.text());if(!Array.isArray(d.features)||d.features.some(f=>!f||!TYPES[f.type]))throw 0;}catch(err){return toast('Filen kunne ikke læses som et Formværk-projekt');}
- await flush();for(const k of ['ejer','ejerNavn','opdateret','opdateretAf','thumb'])delete d[k];d.id=newPid();if(!d.name)d.name=file.name.replace(/\.json$/i,'');modalLuk();setProject(Object.assign({quality:'normal',color:FARVE,rollback:null},d),null,true);toast('Importeret: '+file.name);};
 
 /* ---------- tastatur ---------- */
 document.addEventListener('keydown',e=>{
@@ -152,7 +155,7 @@ document.addEventListener('keydown',e=>{
  if(MODAL){if(k==='escape'){e.preventDefault();if(MODAL.luk)modalLuk();}else if(k==='tab'){const f=[...$('modal').querySelectorAll('button,input,select,a[href]')].filter(x=>!x.disabled&&x.offsetParent);if(!f.length)return;const a=f[0],z=f[f.length-1];if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus();}else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus();}}return;}
  if($('flyout').classList.contains('on')&&k==='escape'){lukFlyout();return;}
  const tag=e.target.tagName,felt=tag==='INPUT'&&e.target.type!=='range'&&e.target.type!=='checkbox'||tag==='SELECT'||tag==='TEXTAREA';
- if(ctrl&&k==='z'&&!felt){e.preventDefault();e.shiftKey?redo():undo();return;}if(ctrl&&k==='y'&&!felt){e.preventDefault();redo();return;}if(ctrl&&k==='s'){e.preventDefault();if(HA)push();toast(HA?'Projektet gemmes automatisk':'Projektet er gemt i denne browser');return;}
+ if(ctrl&&k==='z'&&!felt){e.preventDefault();e.shiftKey?redo():undo();return;}if(ctrl&&k==='y'&&!felt){e.preventDefault();redo();return;}if(ctrl&&(k==='s'||k==='o')){e.preventDefault();run(k==='o'?'open':e.shiftKey?'saveas':'save');return;}
  if(SK.open)return skKey(e);if(felt||ctrl||e.altKey)return;
  if(k==='enter'&&tag!=='BUTTON'){if(PANEL.ok){e.preventDefault();PANEL.ok();}return;}
  if(k==='escape'){if(PICK.on)pickLuk();else if(CM.on)kantLuk(false);else if(MS.on)målLuk();else if(sel)færdig(false);else if(FS){FS=null;drawFace();updateGizmo();renderPanel();updateStatus();}return;}
