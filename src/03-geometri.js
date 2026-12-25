@@ -69,9 +69,9 @@ function apply(body,tool,op){
 }
 function projectBody(body,plane,frame){let m=body;if(plane==='F'){if(!frame)return [];m=G(m.transform(frameInv(frame)));}else if(plane==='XZ')m=G(m.rotate([-90,0,0]));else if(plane==='YZ')m=G(G(m.rotate([0,0,-90])).rotate([-90,0,0]));return G(m.project()).toPolygons();}
 
-function edgeMods(fid){
+function edgeMods(fid,alt){ // alt: tag også dem med, der venter (se 03b-foelg.js)
  let m=null;const end=endIdx();
- P.features.forEach((x,i)=>{if(i>=end||x.off||x.type!=='fillet'||x.ref!==fid)return;const r=Math.abs(N(x.size));if(!(r>0))return;m=m||{};const v={r,t:x.kind};if(x.top)m.top=v;if(x.bottom)m.bot=v;if(x.vertical)m.v=v;});
+ P.features.forEach((x,i)=>{if(i>=end||x.off||x.type!=='fillet'||x.ref!==fid)return;const r=Math.abs(N(x.size));if(!(r>0))return;const v={r,t:x.kind},top=x.top&&(alt||!skarpSide(fid,'top')),bot=x.bottom&&(alt||!skarpSide(fid,'bot'));if(!top&&!bot&&!x.vertical)return;m=m||{};if(top)m.top=v;if(bot)m.bot=v;if(x.vertical)m.v=v;});
  return m;
 }
 function vertRound(cs,v){
@@ -163,16 +163,22 @@ function faceRegion(pos,stride,idx,f){
  const cs=G(new W.CrossSection(loops.filter(l=>!l.filled).map(l=>l.pl),'NonZero'));
  return {cs,u,v,n,o,loops,area:cs.area()};
 }
+// Trekantnettet har kun 7 cifre. Hjørnerne flyttes hen, hvor emnets sider præcist er, så der ikke bliver hårfine trin i siden.
+function præcis(cs,body,fr){
+ const pkt=new Map(),k=(x,y)=>x+'_'+y;for(const pl of G(G(body.transform(frameInv(fr))).slice(-0.004)).toPolygons())for(const q of pl){const n=k(Math.round(q[0]*1e3),Math.round(q[1]*1e3)),l=pkt.get(n);if(l)l.push(q);else pkt.set(n,[q]);}
+ let n=0;const ud=cs.toPolygons().map(pl=>pl.map(q=>{const x=Math.round(q[0]*1e3),y=Math.round(q[1]*1e3);let b=q,d=1e-5;for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)for(const p of pkt.get(k(x+i,y+j))||[]){const e=Math.hypot(p[0]-q[0],p[1]-q[1]);if(e<d){d=e;b=p;}}if(b!==q)n++;return b;}));
+ return n?G(new W.CrossSection(ud,'NonZero')):cs;
+}
 function pullTool(f,body){
  if(!body)throw new Error('Der er ikke noget emne endnu');
  const mesh=body.getMesh(),nf=Object.assign({},f,{n:refineNormal(mesh.vertProperties,mesh.numProp,mesh.triVerts,f.n,f.seed)}),fr=faceRegion(mesh.vertProperties,mesh.numProp,mesh.triVerts,nf);
- const dist=N(f.dist);if(!dist)throw new Error('Afstanden må ikke være 0');const a=Math.abs(dist),e=0.01;
+ const dist=N(f.dist);if(!dist)throw new Error('Afstanden må ikke være 0');fr.cs=præcis(fr.cs,body,fr);const a=Math.abs(dist),e=0.01;
  const cut=f.op==='cut'||((!f.op||f.op==='auto')&&dist<0);
  // Ved skæring gøres fladen en anelse større, så der ikke står papirtynde vægge tilbage langs kanterne.
  const reg=cut?G(fr.cs.offset(0.02,'Miter',2)):fr.cs;
  let m=G(reg.extrude(a+(cut?2*e:e)));m=G(m.translate([0,0,dist>0?-e:-a]));
  const {u,v,n,o}=fr;m=G(m.transform([u[0],u[1],u[2],0, v[0],v[1],v[2],0, n[0],n[1],n[2],0, o[0],o[1],o[2],1]));
- R.pull[f.id]={u,v,n,o,loops:fr.loops};
+ R.pull[f.id]={u,v,n,o,loops:fr.loops,fr};
  return m;
 }
 /* ---- tekst ---- */
@@ -289,7 +295,7 @@ function makeTool(f,body){
  switch(f.type){
   case 'extrude':case 'revolve':{
    const sk=feat(f.sketch);if(!sk||sk.type!=='sketch')throw new Error('Vælg en tegning');
-   const cs=R.cs[sk.id];if(!cs)throw new Error('Tegningen er tom, eller den ligger efter dette trin');
+   const cs=f.type==='extrude'&&R.cs[sk.id]?trinProfil(f,sk):R.cs[sk.id];if(!cs)throw new Error('Tegningen er tom, eller den ligger efter dette trin');
    if(f.type==='extrude'){
     if(f.op==='cut'&&f.ext==='all'){if(!body)throw new Error('Der er ikke noget emne at skære i endnu');const L=rækkevidde(body,sk);return planeXf(G(G(cs.extrude(2*L)).translate([0,0,-L])),sk.plane,sk.offset,sk.frame);}
     const d=N(f.dist);if(!d)throw new Error('Højden må ikke være 0');const a=Math.abs(d);
@@ -312,8 +318,8 @@ function makeTool(f,body){
   case 'text':return textTool(f);
   case 'loft':return loftTool(f);
   case 'box':{const w=Math.abs(N(f.w)),d=Math.abs(N(f.d)),h=Math.abs(N(f.h));if(!(w&&d&&h))throw new Error('Målene skal være større end 0');const em=edgeMods(f.id);
-   if(!em&&!hasCr(f))return G(G(M.cube([w,d,h],!!f.center)).translate([N(f.x),N(f.y),N(f.z)+(f.center==='xy'?h/2:0)]));
-   const bcs=profileCS({type:'rect',x:f.center?0:w/2,y:f.center?0:d/2,w,h:d,r:0,a:0,cr:f.cr||{},ct:f.ct||{},_owner:f});
+   const cr=udenHjørner(f.id,f,-1).cr||{};if(!em&&!hasCr({cr}))return G(G(M.cube([w,d,h],!!f.center)).translate([N(f.x),N(f.y),N(f.z)+(f.center==='xy'?h/2:0)]));
+   const bcs=profileCS({type:'rect',x:f.center?0:w/2,y:f.center?0:d/2,w,h:d,r:0,a:0,cr,ct:f.ct||{},_owner:f});
    let m=roundedExtrude(bcs,h,em);if(f.center===true)m=G(m.translate([0,0,-h/2]));return G(m.translate([N(f.x),N(f.y),N(f.z)]));}
   case 'cyl':{const r1=Math.abs(N(f.d))/2,r2=Math.abs(N(f.d2===''||f.d2==null?f.d:f.d2))/2,h=Math.abs(N(f.h));if(!h||(!r1&&!r2))throw new Error('Målene skal være større end 0');
    const em=edgeMods(f.id);if(em&&Math.abs(r1-r2)>1e-9)throw new Error('Kun lige cylindre kan få runde kanter (samme diameter i top og bund)');

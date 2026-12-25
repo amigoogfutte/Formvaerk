@@ -1,5 +1,5 @@
 // Gemmer appen på enheden, så den virker uden internet.
-const CACHE = 'formvaerk-v12';
+const CACHE = 'formvaerk-v13';
 // CAD-delen til STEP-filer er stor og ændrer sig sjældent. Den gemmes for sig, første gang den bruges.
 const KERNE = 'formvaerk-occt-5.28.0';
 const FILES = ['./index.html', './cad.js', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './lib/three.module.js', './lib/addons/controls/OrbitControls.js', './lib/addons/utils/BufferGeometryUtils.js', './lib/manifold.js', './lib/manifold.wasm', './lib/qrcode.js', './lib/addons/loaders/FontLoader.js', './lib/addons/environments/RoomEnvironment.js', './lib/addons/lines/Line2.js', './lib/addons/lines/LineGeometry.js', './lib/addons/lines/LineMaterial.js', './lib/addons/lines/LineSegments2.js', './lib/addons/lines/LineSegmentsGeometry.js', './lib/fonts/geist.woff2', './lib/fonts/sans.json', './lib/fonts/sans-fed.json', ...['vinkel', 'skilt', 'boks', 'roer', 'boes', 'knop', 'leje', 'skaal'].map(n => './skabeloner/' + n + '.webp')];

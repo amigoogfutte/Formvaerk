@@ -70,6 +70,7 @@ function featLocal(f){
  return null;
 }
 function cornerList(L){ // [{pi,ci,pt}] for et feature
+ if(L.C)return L.C;
  if(L.f.type==='box'){const w=Math.abs(N(L.f.w)),d=Math.abs(N(L.f.d));return cornerPts({type:'rect',x:L.loops[0][0][0]+w/2,y:L.loops[0][0][1]+d/2,w,h:d,a:0}).map((pt,ci)=>({pi:-1,ci,pt}));}
  if(L.f.type==='extrude'){const out=[];(L.owner.profiles||[]).forEach((p,pi)=>{const c=cornerPts(p);if(c&&c.length>=3)c.forEach((pt,ci)=>out.push({pi,ci,pt}));});return out;}
  return [];
@@ -255,7 +256,16 @@ function gvalSæt(ok){const h=GZ.h.find(x=>x.felt);if(!h)return;const v=parseTal
 /* ---------- kanter: afrund og affas ---------- */
 const CM={on:false,kind:'round',r:3,picks:[],failed:[],base:null,L:null,mesh:null,valg:'skarp',max:0};
 const emG=new THREE.Group();scene.add(emG);
-function emFeatures(){const end=endIdx();return P.features.filter((f,i)=>i<end&&!f.off&&R.st[f.id]==='ok'&&FILLETABLE.includes(f.type)).map(featLocal).filter(Boolean).map(L=>{L.sider=['top','bot'].filter(s=>sideOk(L,s));return L;});}
+function emFeatures(){const end=endIdx();return P.features.filter((f,i)=>i<end&&!f.off&&R.st[f.id]==='ok'&&FILLETABLE.includes(f.type)).map(featLocal).filter(Boolean).map(kantSpor()).map(L=>{L.sider=['top','bot'].filter(s=>sideOk(L,s));return L;});}
+ // Er der trukket i en flade efter trinnet, sidder dets kanter et andet sted. Her findes de, hvor de er nu.
+function kantSpor(){
+ let S=null;try{S=sporKanter(true);}catch(e){}const M=new Map();
+ if(S)for(const I of S.krop){if(I.kopi||I.spejl>=0)continue;const E={};for(const s of ['top','bot'])E[s]=I[s].map(e=>{const pl=e.cs.toPolygons(),fp=e.fp&&e.fp.toPolygons(),i=p=>{let c=false;for(const q of fp)if(inPoly(q,p))c=!c;return c;};
+   if(!fp)return {z:e.z,pl,l:pl.map(q=>[...q,q[0]])};const l=[];for(const q of pl){let k=null;for(let j=0;j<q.length;j++){const a=q[j],b=q[(j+1)%q.length];if(i([(a[0]+b[0])/2,(a[1]+b[1])/2])){if(!k)l.push(k=[a]);k.push(b);}else k=null;}}return {z:e.z,pl,l};}).filter(e=>e.l.length);
+  M.set(I.fid,{E,z0:E.bot.length?E.bot[0].z:I.bot[0].z,z1:E.top.length?E.top[E.top.length-1].z:I.top[0].z,C:I.C.map(c=>({pi:+c.k.split(':')[0],ci:+c.k.split(':')[1],pt:c.pt,z0:c.z0,z1:c.z1})),loops:I.top[0].cs.toPolygons(),toW:(x,y,z)=>[0,1,2].map(i=>I.o[i]+I.u[i]*x+I.v[i]*y+I.n[i]*z),toL:p=>lok(I,p)});}
+ if(S)gc();
+ return L=>{const m=M.get(L.f.id);return Object.assign(L,m||{E:{top:[{z:L.z1,l:L.loops.map(q=>[...q,q[0]])}],bot:[{z:L.z0,l:L.loops.map(q=>[...q,q[0]])}]}});};
+}
 const sideZ=(L,s)=>s==='top'?L.z1:L.z0,sideNavn=s=>s==='top'?'top':'bottom';
 // På et trin, der skærer væk, kan kun lommens bund få runde kanter – ikke selve åbningen.
 function sideOk(L,s){if(!L.cut)return true;if(L.f.ext==='all'||!bodyMesh)return false;const z=sideZ(L,s),sg=s==='top'?1:-1,pl=L.loops.find(p=>area2(p)>0);if(!pl)return false;
@@ -266,14 +276,13 @@ function kantVed(e,LL,mesh,px){
  if(!mesh||!LL)return null;const pt=ndc(e);let h=null;for(const [dx,dy] of [[0,0],[5,0],[-5,0],[0,5],[0,-5]]){ray.setFromCamera(new THREE.Vector2(pt.x+dx*2/vw,pt.y+dy*2/vh),camera);h=ray.intersectObject(mesh,false).find(x=>!SEC.on||clip.distanceToPoint(x.point)>=0);if(h)break;}
  if(!h)return null;const p=h.point.toArray(),tol=px*mmPrPx(h.point);let best=null;const tag=(sc,key)=>{if(!best||sc<best.sc)best={sc,key};};
  for(const L of LL){const q=L.toL(p);
-  if(q[2]>L.z0-tol&&q[2]<L.z1+tol)for(const c of cornerList(L)){const pr=L.f.type==='box'?L.f:L.owner.profiles[c.pi],cr=pr.cr&&N(pr.cr[c.ci])||0,d=Math.hypot(q[0]-c.pt[0],q[1]-c.pt[1]);if(d<tol+cr*0.55)tag(Math.max(0,d-cr*0.55)*0.9,'c:'+L.f.id+':'+c.pi+':'+c.ci);}
-  let bd=Infinity;for(const pl of L.loops)for(let i=0;i<pl.length;i++)bd=Math.min(bd,segDist(q,pl[i],pl[(i+1)%pl.length]));
-  for(const s of L.sider){const r=harKant(L.f.id,s)*0.6,dz=Math.abs(q[2]-sideZ(L,s));if(bd<tol+r&&dz<tol+r)tag(Math.max(0,Math.max(dz,bd)-r),'e:'+L.f.id+':'+s);}}
+  for(const c of cornerList(L)){if(q[2]<(c.z0??L.z0)-tol||q[2]>(c.z1??L.z1)+tol)continue;const pr=L.f.type==='box'?L.f:L.owner.profiles[c.pi],cr=pr.cr&&N(pr.cr[c.ci])||0,d=Math.hypot(q[0]-c.pt[0],q[1]-c.pt[1]);if(d<tol+cr*0.55)tag(Math.max(0,d-cr*0.55)*0.9,'c:'+L.f.id+':'+c.pi+':'+c.ci);}
+  for(const s of L.sider)for(const e of L.E[s]){let bd=Infinity;for(const l of e.l)for(let i=1;i<l.length;i++)bd=Math.min(bd,segDist(q,l[i-1],l[i]));const r=harKant(L.f.id,s)*0.6,dz=Math.abs(q[2]-e.z);if(bd<tol+r&&dz<tol+r)tag(Math.max(0,Math.max(dz,bd)-r),'e:'+L.f.id+':'+s);}}
  return best&&best.key;
 }
 function kantLinjer(key,LL){const [t,fid,a,b]=key.split(':'),L=(LL||[]).find(x=>x.f.id===fid);if(!L)return [];
- if(t==='c'){const c=cornerList(L).find(x=>x.pi===+a&&x.ci===+b);return c?[[L.toW(c.pt[0],c.pt[1],L.z0),L.toW(c.pt[0],c.pt[1],L.z1)]]:[];}
- return L.loops.map(pl=>[...pl,pl[0]].map(q=>L.toW(q[0],q[1],sideZ(L,a))));}
+ if(t==='c'){const c=cornerList(L).find(x=>x.pi===+a&&x.ci===+b);return c?[[L.toW(c.pt[0],c.pt[1],c.z0??L.z0),L.toW(c.pt[0],c.pt[1],c.z1??L.z1)]]:[];}
+ return L.E[a].flatMap(e=>e.l.map(l=>l.map(q=>L.toW(q[0],q[1],e.z))));}
 function emTarget(key){const [t,fid,a,b]=key.split(':'),f=feat(fid);if(!f)return null;if(t==='c'){const pr=f.type==='box'?f:(feat(f.sketch)||{profiles:[]}).profiles[+a];return pr?{t,f,pr,ci:+b}:null;}return {t,f,side:a};}
 function emName(key){const T=emTarget(key);if(!T)return '';return T.t==='c'?`hjørne ${T.ci+1} på ${T.f.name}`:`${T.side==='top'?'top':'bund'} på ${T.f.name}`;}
 function kantStart(kind,key){
@@ -292,14 +301,20 @@ function kantVis(tegn=true){
  for(const k of CM.picks){const T=emTarget(k);if(!T||T.t!=='c'||!(r>0))continue;const b=T.f.type==='box',t=b?{type:'rect',x:0,y:0,w:T.f.w,h:T.f.d,r:0,a:0,cr:T.f.cr,ct:T.f.ct}:T.pr;profileCS(t);const w=CRW.get(t);if(w&&w.includes(T.ci))ej(k);}
  if(CM.valg==='skarp')for(const k of CM.failed){const T=emTarget(k);delete T.pr.cr[T.ci];delete T.pr.ct[T.ci];}
  for(const k of CM.picks){const T=emTarget(k);if(!T||T.t!=='e')continue;const sd=sideNavn(T.side);P.features.forEach(x=>{if(x.type==='fillet'&&x.ref===T.f.id)x[sd]=false;});if(!(r>0))continue;
-  let q=r;const mx=kantMax(T.f);if(r>mx+1e-6){ej(k);if(CM.valg==='skarp'||mx<0.05)continue;q=mx;}
+  let q=r;const mx=kantMax(T.f,T.side);if(r>mx+1e-6){ej(k);if(CM.valg==='skarp'||mx<0.05)continue;q=mx;}
   let ff=P.features.find(x=>x.type==='fillet'&&x.em&&x.ref===T.f.id&&x.kind===CM.kind&&N(x.size)===q);
   if(!ff){const i=P.features.findIndex(x=>x.id===T.f.id);let j=i+1;while(P.features[j]&&P.features[j].type==='fillet'&&P.features[j].ref===T.f.id)j++;ff={id:uid(),type:'fillet',name:'Kanter på '+T.f.name,ref:T.f.id,kind:CM.kind,size:q,top:false,bottom:false,vertical:false,em:true};P.features.splice(j,0,ff);if(P.rollback!=null)P.rollback++;}
   ff[sd]=true;}
- const væk=P.features.filter(x=>x.type==='fillet'&&x.em&&!x.top&&!x.bottom&&!x.vertical);if(væk.length){P.features=P.features.filter(x=>!væk.includes(x));if(P.rollback!=null)P.rollback=Math.max(0,P.rollback-væk.length);}
- gc();rebuild();drawEM();if(tegn)renderPanel();updateStatus();renderRibbon();updateGizmo();
+ const ryd=()=>{const væk=x=>x.type==='fillet'&&x.em&&!x.top&&!x.bottom&&!x.vertical;if(P.rollback!=null)P.rollback-=P.features.slice(0,P.rollback).filter(væk).length;P.features=P.features.filter(x=>!væk(x));};ryd();
+ gc();rebuild();
+ // En kant, der er flyttet af et træk, kan vise sig at være for smal. Den holdes skarp og vises rød.
+ const nej=CM.picks.filter(k=>{const [t,fid,...s]=k.split(':');return R.kf&&R.kf[fid+':'+(t==='c'?'c:':'')+s.join(':')];});
+ if(nej.length){for(const k of nej){if(!CM.failed.includes(k))ej(k);const T=emTarget(k);if(T.t==='c'){if(CM.valg==='skarp'){delete T.pr.cr[T.ci];delete T.pr.ct[T.ci];}}else P.features.forEach(x=>{if(x.type==='fillet'&&x.ref===T.f.id)x[sideNavn(T.side)]=false;});}ryd();rebuild();}
+ drawEM();if(tegn)renderPanel();updateStatus();renderRibbon();updateGizmo();
 }
-function kantMax(f){const L=featLocal(f);if(!L)return 0;let cs;if(f.type==='extrude')cs=sketchCS(feat(f.sketch).profiles||[]);else if(f.type==='box')cs=profileCS({type:'rect',x:0,y:0,w:f.w,h:f.d,r:0,a:0,cr:f.cr||{},ct:f.ct||{}});else{const r=Math.abs(N(f.d))/2;cs=G(W.CrossSection.circle(r,seg(r)));}
+function kantMax(f,side){const L=featLocal(f);if(!L)return 0;const M=CM.L&&CM.L.find(x=>x.f.id===f.id);
+ if(M&&side&&M.E[side].some(e=>e.pl)){const h=Math.abs(M.z1-M.z0);return Math.min(...M.E[side].map(e=>maxKant(G(new W.CrossSection(e.pl,'NonZero')),h)));}
+ let cs;if(f.type==='extrude')cs=sketchCS(feat(f.sketch).profiles||[]);else if(f.type==='box')cs=profileCS({type:'rect',x:0,y:0,w:f.w,h:f.d,r:0,a:0,cr:f.cr||{},ct:f.ct||{}});else{const r=Math.abs(N(f.d))/2;cs=G(W.CrossSection.circle(r,seg(r)));}
  const m=cs?maxKant(cs,L.z1-L.z0):0;return m;}
 function drawEM(){disposeGroup(emG);if(CM.on)for(const k of CM.picks)for(const l of kantLinjer(k,CM.L))emG.add(tyk(l,CM.failed.includes(k)?RØD:ACC,CM.failed.includes(k)?3.6:2.6));dirty();}
 function kantLuk(ok){if(!CM.on)return;const n=CM.picks.length,k=CM.kind,r=CM.r;CM.on=false;disposeGroup(emG);CM.mesh&&CM.mesh.geometry.dispose();CM.mesh=null;

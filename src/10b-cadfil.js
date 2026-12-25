@@ -29,7 +29,12 @@ function cadOpgave(){
  const k0=P.quality;FANG={trin:{},maske:{}};let info=null,maske=null;
  try{P.quality='high';rebuild();info=R.info;maske=lastMesh&&info&&{pos:lastMesh.pos.slice(),idx:lastMesh.idx.slice()};}finally{P.quality=k0;}
  const f=FANG;FANG=null;rebuild();const end=endIdx();
- return {features:JSON.parse(JSON.stringify(P.features.filter((x,i)=>i<end&&!x.off))),trin:f.trin,hent:(id,h)=>f.maske[id]&&f.maske[id][h],maske};
+ const F=JSON.parse(JSON.stringify(P.features.filter((x,i)=>i<end&&!x.off)));
+ // Kanter, der først rundes efter et træk, tages ud her. Trækkets trin fortæller, hvor de skal rundes.
+ if(f.vent)for(const [fid,v] of f.vent){for(const x of F)if(x.type==='fillet'&&x.ref===fid){if(v.top)x.top=false;if(v.bot)x.bottom=false;}
+  const x=F.find(q=>q.id===fid),uden=(cr,pi)=>{const c={...cr};for(const k in c)if(v.cr.has(pi+':'+k))delete c[k];return c;};
+  if(x&&x.type==='box'&&x.cr)x.cr=uden(x.cr,-1);if(x&&x.type==='extrude'&&v.cr.size){const sk=F.find(q=>q.id===x.sketch);if(sk)x.profiler=sk.profiles.map((p,pi)=>p.cr?{...p,cr:uden(p.cr,pi)}:p);}}
+ return {features:F,trin:f.trin,hent:(id,h)=>f.maske[id]&&f.maske[id][h],maske,info:info&&{vol:info.vol,bb:info.bb}};
 }
 let CADW=null,CADU=0;
 function cadTråd(){if(!CADW)CADW=new Worker('cad.js?v='+VERSION,{type:'module'});clearTimeout(CADU);CADU=setTimeout(cadStop,6e5);return CADW;}

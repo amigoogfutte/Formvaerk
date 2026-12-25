@@ -18,7 +18,7 @@ Klik på en flade, en kant eller en skitse, så viser Formværk, hvad man kan g�
 - **Giv form**: ekstrudér, drej, forbind (fra rund til firkantet med justerbart løb), kasse, cylinder, kegle og kugle.
 - **Huller** til M-skruer og træskruer – lige, undersænket eller forsænket – med afstand til kanterne.
 - **Træk flade** ud eller ind med pilen. Huller i fladen følger med åbne, eller lukkes ved at klikke i dem.
-- **Afrund og affas** én kant, flere eller hele emnet. Kanter, der ikke kan få målet, vises, og man vælger, om de skal være skarpe eller størst mulige.
+- **Afrund og affas** én kant, flere eller hele emnet. Kanter, der ikke kan få målet, vises, og man vælger, om de skal være skarpe eller størst mulige. Er der trukket i en flade, følger rundingen med kanten.
 - **Tekst** på en flade eller rundt om en cylinder, indgraveret eller ophøjet.
 - **Rækker, ring og spejling.** **Mål** og **snit** til at kontrollere emnet.
 - **Tidslinje og byggetrin**: ret et mål i et tidligere trin, og resten følger med. Spol tilbage, flyt, slå fra eller omdøb.

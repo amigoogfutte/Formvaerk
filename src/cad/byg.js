@@ -69,6 +69,7 @@ export function lavBygger(K){
   for(let i=0;i<p.length;i++){const k=i%3;if(p[i]<b[k])b[k]=p[i];if(p[i]>b[k+3])b[k+3]=p[i];}
   for(let i=0;i<t.length;i+=3){const a=t[i]*3,c=t[i+1]*3,d=t[i+2]*3;v+=p[a]*(p[c+1]*p[d+2]-p[c+2]*p[d+1])+p[a+1]*(p[c+2]*p[d]-p[c]*p[d+2])+p[a+2]*(p[c]*p[d+1]-p[c+1]*p[d]);}return {v:Math.abs(v/6),b};}
  const vol=s=>blød(s)?net(s).v:faste(s).reduce((a,x)=>a+Math.abs(K.getVolume(x)),0);
+ const mål=s=>{if(blød(s))return net(s).b;const b=K.getBoundingBox(s);return [b.xmin??b.min?.x,b.ymin??b.min?.y,b.zmin??b.min?.z,b.xmax??b.max?.x,b.ymax??b.max?.y,b.zmax??b.max?.z];};
  const flyt=(s,x,y,z)=>x||y||z?K.translate(s,x,y,z):s;
  const mat=(s,b)=>K.transform(s,[b.u[0],b.v[0],b.n[0],b.o[0],b.u[1],b.v[1],b.n[1],b.o[1],b.u[2],b.v[2],b.n[2],b.o[2]]);
  const rot=(s,akse,vinkel,c=[0,0,0])=>K.rotate(s,{point:VA(c),direction:VA(akse)},vinkel);
@@ -102,6 +103,30 @@ export function lavBygger(K){
   return fælles(rund(g(-H,h),h,m.top),rund(g(0,h+H),0,m.bot));
  }
 
+ /* ---------- kanter, der først rundes, når et senere træk har flyttet dem ---------- */
+ function rundSenere(krop,L){
+  const afstand=(p,pl)=>{let d=Infinity;for(const q of pl)for(let i=0;i<q.length;i++){const a=q[i],b=q[(i+1)%q.length],dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));d=Math.min(d,Math.hypot(p[0]-a[0]-dx*t,p[1]-a[1]-dy*t));}return d;},i=(pl,p)=>{let c=false;for(const q of pl)if(inPoly(q,p))c=!c;return c;};
+  const lok=(m,q)=>{const w=sub(q,m.o);return [dot(w,m.u),dot(w,m.v),dot(w,m.n)];},på=(m,q)=>{const p=lok(m,q);if(m.pt)return Math.hypot(p[0]-m.pt[0],p[1]-m.pt[1])<5e-3&&p[2]>m.z0-0.01&&p[2]<m.z1+0.01;return Math.abs(p[2]-m.z)<5e-3&&afstand(p,m.pl)<0.02;};
+  const fri=(m,q)=>{const p=lok(m,q);return !!m.pt||((!m.fp||i(m.fp,p))&&!m.væk.some(v=>i(v,p)));};
+  // En kant kan ligge langs flere trin på én gang (fx når emnet er spejlet), så hvert punkt må høre til sit eget.
+  const vælg=(s,M)=>K.getSubShapes(s,'edge').filter(e=>{const {first,last}=K.curveParameters(e),P=[0.02,0.31,0.5,0.77,0.98].map(t=>{const q=K.curvePointAtParam(e,first+(last-first)*t);return [q.x,q.y,q.z];});return P.every(q=>M.some(m=>på(m,q)))&&M.some(m=>på(m,P[2])&&fri(m,P[2]));});
+  const slib=(s,e,m)=>m.t==='chamfer'?K.chamfer(s,e,m.r):K.fillet(s,e,m.r);
+  const G=new Map();for(const m of L){const k=[m.pt?0:1,m.t,m.r].join();if(!G.has(k))G.set(k,[]);G.get(k).push(m);}
+  for(const [,M] of [...G].sort((a,b)=>a[0]<b[0]?-1:1)){
+   const e=vælg(krop,M);if(!e.length)continue;
+   try{const ny=pæn(slib(krop,e,M[0]));if(!K.isValid(ny))throw new Error('ugyldig');krop=ny;}
+   catch(fejl){ // Mødes to rundinger midt på, laves hver kant for sig på et løst stykke, og det overskydende skæres af.
+    if(M[0].pt)throw fejl;const af=[];
+    for(const fl of K.getSubShapes(krop,'face')){
+     if(K.surfaceType(fl)!=='plane')continue;const b=K.uvBounds(fl),n0=K.surfaceNormal(fl,(b.uMin+b.uMax)/2,(b.vMin+b.vMax)/2),q=K.pointOnSurface(fl,(b.uMin+b.uMax)/2,(b.vMin+b.vMax)/2),n=[n0.x,n0.y,n0.z],m=M.find(m=>Math.abs(dot(n,m.n))>0.9999&&Math.abs(lok(m,[q.x,q.y,q.z])[2]-m.z)<5e-3);if(!m||!vælg(fl,M).length)continue;
+     const W=K.getSubShapes(fl,'wire'),br=W.map(w=>{const k=mål(w);return Math.hypot(k[3]-k[0],k[4]-k[1],k[5]-k[2]);}),yder=W[br.indexOf(Math.max(...br))],f0=W.length>1?K.makeFace(yder):fl,træk=l=>K.extrude(f0,-n[0]*l,-n[1]*l,-n[2]*l),lang=samlet(træk(m.r+5)),x=vælg(lang,M);if(!x.length)continue;
+     af.push(K.cut(træk(m.r),slib(lang,x,m)));}
+    if(!af.length)throw fejl;krop=skær(krop,af);
+   }
+  }
+  return krop;
+ }
+
  /* ---------- den flade, der trækkes i ---------- */
  function findFlade(krop,f){
   const n=norm(f.n);let bedst=null;
@@ -111,7 +136,7 @@ export function lavBygger(K){
    const {u,v}=K.uvFromPoint(fl,VA(f.seed)),k=K.classifyPointOnFace(fl,u,v);if(k==='in'||k==='on'){bedst=fl;if(k==='in')break;}
   }
   if(!bedst)throw new Error('fladen');
-  const yder=K.outerWire(bedst),indre=K.getSubShapes(bedst,'wire').filter(w=>!K.isSame(w,yder));
+  const wires=K.getSubShapes(bedst,'wire'),br=wires.map(w=>{const k=mål(w);return Math.hypot(k[3]-k[0],k[4]-k[1],k[5]-k[2]);}),ny=br.indexOf(Math.max(...br)),indre=wires.filter((_,i)=>i!==ny);
   const luk=[];indre.forEach((w,i)=>{const hf=K.makeFace(w);for(const p of f.fills||[]){const {u,v}=K.uvFromPoint(hf,VA(p));if(K.classifyPointOnFace(hf,u,v)!=='out'){luk.push(i);break;}}});
   return luk.length?K.removeHolesFromFace(bedst,luk):bedst;
  }
@@ -165,7 +190,17 @@ export function lavBygger(K){
  }
 
  /* ---------- reserve: samme emne lavet af plane flader fra trekantmodellen ---------- */
- function kantet({pos,idx}){
+ // Punkter, der ligger oven i hinanden, samles til ét, så trekanter uden bredde forsvinder.
+ function rens({pos,idx}){
+  const E=1e-5,M=new Map(),til=[],P=[],k=(a,b,c)=>a+'_'+b+'_'+c;
+  for(let i=0;i<pos.length;i+=3){const p=[pos[i],pos[i+1],pos[i+2]],g=p.map(v=>Math.round(v/E/2));let f=-1;
+   for(let a=-1;a<2&&f<0;a++)for(let b=-1;b<2&&f<0;b++)for(let c=-1;c<2&&f<0;c++)for(const j of M.get(k(g[0]+a,g[1]+b,g[2]+c))||[])if(Math.abs(P[j*3]-p[0])<E&&Math.abs(P[j*3+1]-p[1])<E&&Math.abs(P[j*3+2]-p[2])<E){f=j;break;}
+   if(f<0){f=P.length/3;P.push(...p);const n=k(...g),l=M.get(n);if(l)l.push(f);else M.set(n,[f]);}til.push(f);}
+  const T=[];for(let i=0;i<idx.length;i+=3){const [a,b,c]=[til[idx[i]],til[idx[i+1]],til[idx[i+2]]];if(a!==b&&b!==c&&c!==a)T.push(a,b,c);}
+  return {pos:P,idx:T};
+ }
+ function kantet(net0){
+  const {pos,idx}=rens(net0);
   const nt=idx.length/3,P=i=>[pos[i*3],pos[i*3+1],pos[i*3+2]],nr=[],par=Int32Array.from({length:nt},(_,i)=>i),find=i=>{while(par[i]!==i){par[i]=par[par[i]];i=par[i];}return i;};
   for(let t=0;t<nt;t++){const c=cross(sub(P(idx[t*3+1]),P(idx[t*3])),sub(P(idx[t*3+2]),P(idx[t*3])));nr.push(len(c)>1e-10?norm(c):null);}
   const nv=pos.length/3,E=new Map();for(let t=0;t<nt;t++)for(let k=0;k<3;k++)E.set(idx[t*3+k]*nv+idx[t*3+(k+1)%3],t);
@@ -185,15 +220,14 @@ export function lavBygger(K){
     trin[id] = {vol,bb,kvol,kbb,txt,loft}: tal fra trekantmodellen. hent(id,'t'|'k') giver trekanterne for værktøj eller emne. */
  async function byg(features,trin,hent,meld=()=>{}){
   const feat=id=>features.find(f=>f.id===id),noter=[],T={};let krop=null;
-  const mål=s=>{if(blød(s))return net(s).b;const b=K.getBoundingBox(s);return [b.xmin??b.min?.x,b.ymin??b.min?.y,b.zmin??b.min?.z,b.xmax??b.max?.x,b.ymax??b.max?.y,b.zmax??b.max?.z];};
   // Trekantmodellen er en anelse mindre end den rigtige, fordi cirkler er kantede. Derfor en lille tolerance.
   const passer=(s,v,bb,tv)=>{if(!K.isValid(s))return 'ugyldig';const w=vol(s);if(Math.abs(w-v)>Math.max(0.05,v*tv))return `rumfang ${w.toFixed(2)} mod ${v.toFixed(2)}`;const m=mål(s);for(let i=0;i<6;i++)if(Math.abs(m[i]-bb[i])>0.06+Math.abs(bb[3+i%3]-bb[i%3])*0.004)return `ydermål ${m[i].toFixed(3)} mod ${bb[i].toFixed(3)}`;return '';};
-  const kantMål=fid=>{let m=null;for(const x of features)if(x.type==='fillet'&&x.ref===fid&&Math.abs(N(x.size))>0){m=m||{};const v={r:Math.abs(N(x.size)),t:x.kind};if(x.top)m.top=v;if(x.bottom)m.bot=v;if(x.vertical)m.v=v;}return m;};
+  const kantMål=fid=>{let m=null;for(const x of features)if(x.type==='fillet'&&x.ref===fid&&Math.abs(N(x.size))>0){m=m||{};const v={r:Math.abs(N(x.size)),t:x.kind};if(x.top)m.top=v;if(x.bottom)m.bot=v;if(x.vertical)m.v=v;}return m&&(m.top||m.bot||m.v)?m:null;};
   const basis=(sk)=>{const off=N(sk.offset);if(sk.plane==='F'&&sk.frame)return {...sk.frame,o:sk.frame.o.map((c,i)=>c+sk.frame.n[i]*off)};if(sk.plane==='XZ')return {o:[0,-off,0],u:[1,0,0],v:[0,0,1],n:[0,-1,0]};if(sk.plane==='YZ')return {o:[off,0,0],u:[0,1,0],v:[0,0,1],n:[1,0,0]};return {o:[0,0,off],u:[1,0,0],v:[0,1,0],n:[0,0,1]};};
   const AKSE={x:[1,0,0],y:[0,1,0],z:[0,0,1]};
   function værktøj(f){
    switch(f.type){
-    case 'extrude':{const sk=feat(f.sketch),b=basis(sk);
+    case 'extrude':{const sk0=feat(f.sketch),sk=f.profiler?{...sk0,profiles:f.profiler}:sk0,b=basis(sk);
      if(f.op==='cut'&&f.ext==='all'){const m=mål(krop),L=Math.max(...m.map(Math.abs))*2+Math.abs(N(sk.offset))+(sk.frame?len(sk.frame.o):0)+10;return [mat(flyt(rundtTræk(sk.profiles,2*L,null),0,0,-L),b)];}
      const d=N(f.dist),a=Math.abs(d),m=kantMål(f.id),bag=(f.dir==='reverse')!==(d<0),st=N(f.start);let s;
      if(f.dir==='sym')s=flyt(rundtTræk(sk.profiles,a,m),0,0,-a/2);else if(st&&st<a)s=flyt(rundtTræk(sk.profiles,a-st,m),0,0,bag?-a:st);else s=flyt(rundtTræk(sk.profiles,a,m),0,0,bag?-a:0);return [mat(s,b)];}
@@ -228,9 +262,10 @@ export function lavBygger(K){
     if(fejl){noter.push({id:f.id,navn:f.name,del:'værktøj',fejl});dele=[kantet(await hent(f.id,'t'))];fejl='';}
     T[f.id]={dele,op};
    }
-   if(f.type!=='mirror')try{const ny=brug(op,dele);if(!ny||t.kvol==null){krop=t.kvol==null?null:ny;continue;}fejl=passer(ny,t.kvol,t.kbb,0.02);if(!fejl){krop=ny;continue;}}catch(e){fejl=String(e&&e.message||e);}
+   if(f.type!=='mirror')try{let ny=brug(op,dele);if(ny&&t.rund)ny=rundSenere(ny,t.rund);if(!ny||t.kvol==null){krop=t.kvol==null?null:ny;continue;}fejl=passer(ny,t.kvol,t.kbb,t.rund?0.002:0.02);if(!fejl){krop=ny;continue;}}catch(e){fejl=String(e&&e.message||e);}
    noter.push({id:f.id,navn:f.name,del:'emne',fejl});krop=kantet(await hent(f.id,'k'));
   }
+  if(krop&&!faste(krop).length)throw new Error('flader');
   return {krop,noter};
  }
  return {byg,vol,faste,kantet};

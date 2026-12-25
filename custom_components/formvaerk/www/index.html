@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="da">
-<!-- Samlet af src/build.py – ret i src/, ikke her. Version 2.1.0 -->
+<!-- Samlet af src/build.py – ret i src/, ikke her. Version 2.1.1 -->
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -277,7 +277,7 @@ import {Line2} from 'three/addons/lines/Line2.js';
 import {LineGeometry} from 'three/addons/lines/LineGeometry.js';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
 import Module from 'manifold';
-const VERSION='2.1.0';
+const VERSION='2.1.1';
 {
 /* ---------- ikoner ----------
    Værktøjer tegnes i 32×32 med to toner: linjer i tekstfarven, og det værktøjet laver i accentfarven.
@@ -532,9 +532,9 @@ function apply(body,tool,op){
 }
 function projectBody(body,plane,frame){let m=body;if(plane==='F'){if(!frame)return [];m=G(m.transform(frameInv(frame)));}else if(plane==='XZ')m=G(m.rotate([-90,0,0]));else if(plane==='YZ')m=G(G(m.rotate([0,0,-90])).rotate([-90,0,0]));return G(m.project()).toPolygons();}
 
-function edgeMods(fid){
+function edgeMods(fid,alt){ // alt: tag også dem med, der venter (se 03b-foelg.js)
  let m=null;const end=endIdx();
- P.features.forEach((x,i)=>{if(i>=end||x.off||x.type!=='fillet'||x.ref!==fid)return;const r=Math.abs(N(x.size));if(!(r>0))return;m=m||{};const v={r,t:x.kind};if(x.top)m.top=v;if(x.bottom)m.bot=v;if(x.vertical)m.v=v;});
+ P.features.forEach((x,i)=>{if(i>=end||x.off||x.type!=='fillet'||x.ref!==fid)return;const r=Math.abs(N(x.size));if(!(r>0))return;const v={r,t:x.kind},top=x.top&&(alt||!skarpSide(fid,'top')),bot=x.bottom&&(alt||!skarpSide(fid,'bot'));if(!top&&!bot&&!x.vertical)return;m=m||{};if(top)m.top=v;if(bot)m.bot=v;if(x.vertical)m.v=v;});
  return m;
 }
 function vertRound(cs,v){
@@ -626,16 +626,22 @@ function faceRegion(pos,stride,idx,f){
  const cs=G(new W.CrossSection(loops.filter(l=>!l.filled).map(l=>l.pl),'NonZero'));
  return {cs,u,v,n,o,loops,area:cs.area()};
 }
+// Trekantnettet har kun 7 cifre. Hjørnerne flyttes hen, hvor emnets sider præcist er, så der ikke bliver hårfine trin i siden.
+function præcis(cs,body,fr){
+ const pkt=new Map(),k=(x,y)=>x+'_'+y;for(const pl of G(G(body.transform(frameInv(fr))).slice(-0.004)).toPolygons())for(const q of pl){const n=k(Math.round(q[0]*1e3),Math.round(q[1]*1e3)),l=pkt.get(n);if(l)l.push(q);else pkt.set(n,[q]);}
+ let n=0;const ud=cs.toPolygons().map(pl=>pl.map(q=>{const x=Math.round(q[0]*1e3),y=Math.round(q[1]*1e3);let b=q,d=1e-5;for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)for(const p of pkt.get(k(x+i,y+j))||[]){const e=Math.hypot(p[0]-q[0],p[1]-q[1]);if(e<d){d=e;b=p;}}if(b!==q)n++;return b;}));
+ return n?G(new W.CrossSection(ud,'NonZero')):cs;
+}
 function pullTool(f,body){
  if(!body)throw new Error('Der er ikke noget emne endnu');
  const mesh=body.getMesh(),nf=Object.assign({},f,{n:refineNormal(mesh.vertProperties,mesh.numProp,mesh.triVerts,f.n,f.seed)}),fr=faceRegion(mesh.vertProperties,mesh.numProp,mesh.triVerts,nf);
- const dist=N(f.dist);if(!dist)throw new Error('Afstanden må ikke være 0');const a=Math.abs(dist),e=0.01;
+ const dist=N(f.dist);if(!dist)throw new Error('Afstanden må ikke være 0');fr.cs=præcis(fr.cs,body,fr);const a=Math.abs(dist),e=0.01;
  const cut=f.op==='cut'||((!f.op||f.op==='auto')&&dist<0);
  // Ved skæring gøres fladen en anelse større, så der ikke står papirtynde vægge tilbage langs kanterne.
  const reg=cut?G(fr.cs.offset(0.02,'Miter',2)):fr.cs;
  let m=G(reg.extrude(a+(cut?2*e:e)));m=G(m.translate([0,0,dist>0?-e:-a]));
  const {u,v,n,o}=fr;m=G(m.transform([u[0],u[1],u[2],0, v[0],v[1],v[2],0, n[0],n[1],n[2],0, o[0],o[1],o[2],1]));
- R.pull[f.id]={u,v,n,o,loops:fr.loops};
+ R.pull[f.id]={u,v,n,o,loops:fr.loops,fr};
  return m;
 }
 /* ---- tekst ---- */
@@ -752,7 +758,7 @@ function makeTool(f,body){
  switch(f.type){
   case 'extrude':case 'revolve':{
    const sk=feat(f.sketch);if(!sk||sk.type!=='sketch')throw new Error('Vælg en tegning');
-   const cs=R.cs[sk.id];if(!cs)throw new Error('Tegningen er tom, eller den ligger efter dette trin');
+   const cs=f.type==='extrude'&&R.cs[sk.id]?trinProfil(f,sk):R.cs[sk.id];if(!cs)throw new Error('Tegningen er tom, eller den ligger efter dette trin');
    if(f.type==='extrude'){
     if(f.op==='cut'&&f.ext==='all'){if(!body)throw new Error('Der er ikke noget emne at skære i endnu');const L=rækkevidde(body,sk);return planeXf(G(G(cs.extrude(2*L)).translate([0,0,-L])),sk.plane,sk.offset,sk.frame);}
     const d=N(f.dist);if(!d)throw new Error('Højden må ikke være 0');const a=Math.abs(d);
@@ -775,8 +781,8 @@ function makeTool(f,body){
   case 'text':return textTool(f);
   case 'loft':return loftTool(f);
   case 'box':{const w=Math.abs(N(f.w)),d=Math.abs(N(f.d)),h=Math.abs(N(f.h));if(!(w&&d&&h))throw new Error('Målene skal være større end 0');const em=edgeMods(f.id);
-   if(!em&&!hasCr(f))return G(G(M.cube([w,d,h],!!f.center)).translate([N(f.x),N(f.y),N(f.z)+(f.center==='xy'?h/2:0)]));
-   const bcs=profileCS({type:'rect',x:f.center?0:w/2,y:f.center?0:d/2,w,h:d,r:0,a:0,cr:f.cr||{},ct:f.ct||{},_owner:f});
+   const cr=udenHjørner(f.id,f,-1).cr||{};if(!em&&!hasCr({cr}))return G(G(M.cube([w,d,h],!!f.center)).translate([N(f.x),N(f.y),N(f.z)+(f.center==='xy'?h/2:0)]));
+   const bcs=profileCS({type:'rect',x:f.center?0:w/2,y:f.center?0:d/2,w,h:d,r:0,a:0,cr,ct:f.ct||{},_owner:f});
    let m=roundedExtrude(bcs,h,em);if(f.center===true)m=G(m.translate([0,0,-h/2]));return G(m.translate([N(f.x),N(f.y),N(f.z)]));}
   case 'cyl':{const r1=Math.abs(N(f.d))/2,r2=Math.abs(N(f.d2===''||f.d2==null?f.d:f.d2))/2,h=Math.abs(N(f.h));if(!h||(!r1&&!r2))throw new Error('Målene skal være større end 0');
    const em=edgeMods(f.id);if(em&&Math.abs(r1-r2)>1e-9)throw new Error('Kun lige cylindre kan få runde kanter (samme diameter i top og bund)');
@@ -796,6 +802,134 @@ function makeTool(f,body){
 }
 
 
+/* ---------- rundinger, der følger med kanten ----------
+   En runding hører til det trin, der lavede kanten. Er der bagefter trukket i fladen, sidder kanten et andet sted.
+   Rundes den alligevel først, er den flade del af toppen blevet mindre, og så griber trækket kun fat i midten.
+   Derfor holdes sådan en kant skarp, til det sidste træk i den er færdigt, og bliver først rundet dér, hvor den er endt. */
+let SKARP=null; // null: rund alt med det samme · 'alt': alt skarpt · Map fid → {top,bot,cr:Set('pi:ci')}: de kanter, der venter
+const skarpSide=(fid,s)=>SKARP==='alt'||!!(SKARP&&SKARP.get(fid)&&SKARP.get(fid)[s]);
+const skarptHjørne=(fid,pi,ci)=>SKARP==='alt'||!!(SKARP&&SKARP.get(fid)&&SKARP.get(fid).cr.has(pi+':'+ci));
+// Profil uden de hjørner, der venter.
+function udenHjørner(fid,p,pi){if(!SKARP||!hasCr(p))return p;const cr={...p.cr};for(const k in cr)if(skarptHjørne(fid,pi,+k))delete cr[k];return {...p,cr,_owner:p._owner||p};}
+function trinProfil(f,sk){return SKARP&&(SKARP==='alt'||SKARP.has(f.id))&&(sk.profiles||[]).some(hasCr)?sketchCS(sk.profiles.map((p,pi)=>udenHjørner(f.id,p,pi))):R.cs[sk.id];}
+
+const lok=(I,p)=>{const w=v3.sub(p,I.o);return [v3.dot(w,I.u),v3.dot(w,I.v),v3.dot(w,I.n)];};
+const iCS=(cs,p)=>{let c=false;for(const q of cs.toPolygons())if(inPoly(q,p))c=!c;return c;};
+const rand=(cs,b)=>G(cs.subtract(G(cs.offset(-b,'Miter',2))));
+const søjle=(cs,a,b)=>G(G(cs.extrude(b-a)).translate([0,0,a]));
+// Et trins profil, ender og hjørner i trinnets eget koordinatsystem.
+function kantKrop(f,i){
+ const L=featLocal(f);if(!L||f.op==='intersect'||(L.cut&&f.ext==='all'))return null;let fr,cs,z0=L.z0,z1=L.z1;
+ if(f.type==='extrude'){const sk=feat(f.sketch);cs=trinProfil(f,sk);fr=sketchBasis(sk);}
+ else if(f.type==='box'){const w=Math.abs(N(f.w)),d=Math.abs(N(f.d)),c=f.center;cs=profileCS({type:'rect',x:N(f.x)+(c?0:w/2),y:N(f.y)+(c?0:d/2),w,h:d,r:0,a:0});fr={o:[0,0,0],u:[1,0,0],v:[0,1,0],n:[0,0,1]};}
+ else{const r=Math.abs(N(f.d))/2,o=[N(f.x),N(f.y),N(f.z)];cs=G(W.CrossSection.circle(r,seg(r)));fr=f.axis==='x'?{o,u:[0,0,-1],v:[0,1,0],n:[1,0,0]}:f.axis==='y'?{o,u:[1,0,0],v:[0,0,-1],n:[0,1,0]}:{o,u:[1,0,0],v:[0,1,0],n:[0,0,1]};}
+ if(!cs)return null;const m=edgeMods(f.id,true);if(m&&m.v)cs=vertRound(cs,m.v);
+ return {fid:f.id,s:L.cut?-1:1,o:fr.o,u:fr.u,v:fr.v,n:fr.n,m:m||{},fra:i,spejl:-1,top:[{z:z1,cs,fp:null}],bot:[{z:z0,cs,fp:null}],
+  C:cornerList(L).map(c=>{const p=f.type==='box'?f:L.owner.profiles[c.pi];return {k:c.pi+':'+c.ci,pt:c.pt.slice(),z0,z1,r:N(p.cr&&p.cr[c.ci]),t:p.ct&&p.ct[c.ci]};})};
+}
+const kopi=(I,mat,x)=>{const T=(p,w)=>[0,1,2].map(r=>mat[r]*p[0]+mat[4+r]*p[1]+mat[8+r]*p[2]+(w?mat[12+r]:0));return {...I,o:T(I.o,1),u:T(I.u),v:T(I.v),n:T(I.n),top:I.top.map(e=>({...e})),bot:I.bot.map(e=>({...e})),C:I.C.map(c=>({...c,pt:c.pt.slice()})),...x};};
+const tilLokal=(I,m)=>G(m.transform(frameInv(I)));
+
+// Flytter kanterne efter et træk i en flade. ramt(fid,kant) kaldes for hver kant, trækket har fat i.
+function følgTræk(I,f,fr,tool,ramt){
+ const d=N(f.dist),cut=f.op==='cut'||((!f.op||f.op==='auto')&&d<0),flyt=cut?d<0:d>0,dn=v3.dot(fr.n,I.n);
+ if(Math.abs(dn)>0.9999){
+  const sd=I.s*dn>0?'top':'bot',zp=lok(I,fr.o)[2],reg=G(new W.CrossSection(fr.cs.toPolygons().map(pl=>pl.map(q=>lok(I,[0,1,2].map(i=>fr.o[i]+fr.u[i]*q[0]+fr.v[i]*q[1])).slice(0,2))),'NonZero')),stor=G(reg.offset(0.02,'Miter',2)),ny=[];
+  for(const e of I[sd]){ny.push(e);if(Math.abs(e.z-zp)>0.02)continue;
+   let b=rand(e.cs,0.2);if(e.fp)b=G(b.intersect(e.fp));if(G(b.intersect(stor)).area()<0.02)continue;ramt(I,sd);if(!flyt)continue;
+   const rest=G(b.subtract(stor)).area()>0.02,z=e.z+dn*d;
+   if(!rest){e.z=z;continue;}
+   ny.push({z,cs:e.cs,fp:e.fp?G(e.fp.intersect(stor)):stor});e.fp=G((e.fp||G(e.cs.offset(1,'Miter',2))).subtract(stor));}
+  I[sd]=ny;if(flyt)for(const c of I.C){const k=sd==='top'?'z1':'z0';if(Math.abs(c[k]-zp)<0.02&&iCS(G(reg.offset(0.05,'Miter',2)),c.pt))c[k]+=dn*d;}
+ }else if(Math.abs(dn)<1e-4){
+  const T=tilLokal(I,tool),vokser=(I.s>0)!==cut,b=T.boundingBox();
+  for(const sd of ['top','bot']){const sg=sd==='top'?1:-1;for(const e of I[sd]){if(e.z<b.min[2]-0.05||e.z>b.max[2]+0.05)continue;
+   let q=G(T.slice(e.z-sg*0.02));if(q.isEmpty())continue;const over=G(T.slice(e.z+sg*0.03));if(!over.isEmpty())q=G(q.subtract(G(over.offset(0.01,'Miter',2))));
+   if(q.area()<0.01||G(G(q.offset(0.03,'Miter',2)).intersect(rand(e.cs,0.2))).area()<0.02)continue;ramt(I,sd);if(!flyt)continue;
+   e.cs=G(G(vokser?e.cs.add(q):e.cs.subtract(q)).simplify(0.002));if(e.fp&&vokser)e.fp=G(e.fp.add(G(q.offset(0.05,'Miter',2))));}}
+  for(const c of I.C){const z=(c.z0+c.z1)/2;if(z<b.min[2]||z>b.max[2])continue;const q=G(T.slice(z));if(q.isEmpty()||!iCS(G(q.offset(0.05,'Miter',2)),c.pt))continue;ramt(I,'c:'+c.k);if(flyt){c.pt[0]+=v3.dot(fr.n,I.u)*d;c.pt[1]+=v3.dot(fr.n,I.v)*d;}}
+ }
+}
+const flytMat=v=>[1,0,0,0,0,1,0,0,0,0,1,0,...v,1];
+function drejMat(akse,gr,c){const g=gr*Math.PI/180,C=Math.cos(g),S=Math.sin(g),M=akse==='x'?[1,0,0,0,C,S,0,-S,C]:akse==='y'?[C,0,-S,0,1,0,S,0,C]:[C,S,0,-S,C,0,0,0,1],t=[0,1,2].map(r=>c[r]-(M[r]*c[0]+M[3+r]*c[1]+M[6+r]*c[2]));return [M[0],M[1],M[2],0,M[3],M[4],M[5],0,M[6],M[7],M[8],0,...t,1];}
+function spejlMat(n,o){const M=[];for(let c=0;c<3;c++)for(let r=0;r<3;r++)M.push((r===c?1:0)-2*n[r]*n[c]);return [M[0],M[1],M[2],0,M[3],M[4],M[5],0,M[6],M[7],M[8],0,...n.map(v=>2*v*o),1];}
+
+/* Bygger emnet én gang med skarpe kanter og ser, hvor de ender.
+   alle: følg alle kanter (når man skal pege på dem). Ellers kun dem, der skal rundes. → {krop:[...], sidst:Map, gemt} eller null. */
+function sporKanter(alle){
+ const end=endIdx(),F=P.features,L=[];let sidsteTræk=-1;F.forEach((f,i)=>{if(i<end&&!f.off&&f.type==='pull')sidsteTræk=i;});if(sidsteTræk<0)return null;
+ const skal=f=>FILLETABLE.includes(f.type)&&(alle||!!edgeMods(f.id,true)||(f.type==='box'?hasCr(f):f.type==='extrude'&&((feat(f.sketch)||{}).profiles||[]).some(hasCr)));
+ if(!F.some((f,i)=>i<sidsteTræk&&!f.off&&skal(f)))return null;
+ const cs0=R.cs,sk0=R.skPolys,før=SKARP,sidst=new Map(),gemt={},tools={};R.cs={};R.skPolys={};SKARP='alt';let body=null;
+ const ramt=i=>(I,k)=>{const n=I.fid+':'+k;sidst.set(n,i);if(k[0]==='c')for(const s of ['top','bot'])sidst.set(I.fid+':'+s,i);};
+ try{F.forEach((f,i)=>{if(i>=end||f.off||f.type==='fillet')return;try{
+   if(f.type==='sketch'){R.cs[f.id]=sketchCS(f.profiles||[]);R.skPolys[f.id]=R.cs[f.id]?R.cs[f.id].toPolygons():null;return;}
+   if(f.type==='pattern'||f.type==='cpattern'){const t=tools[f.ref];if(!t)return;for(const m of kopiMat(f)){body=apply(body,G(t.tool.transform(m)),t.op);if(t.I)L.push(kopi(t.I,m,{fra:i,kopi:1}));}return;}
+   if(f.type==='mirror'){if(!body)return;const n=f.plane==='XY'?[0,0,1]:f.plane==='XZ'?[0,1,0]:[1,0,0],m=spejlMat(n,N(f.offset));body=G(body.add(G(body.transform(m))));for(const I of L.slice())L.push(kopi(I,m,{fra:i,spejl:i}));return;}
+   const træk=f.type==='pull',tool=makeTool(f,body),op=trinOp(f);if(['text','loft','sphere','revolve'].includes(f.type))gemt[f.id]=tool;
+   if(træk)for(const I of L)følgTræk(I,f,R.pull[f.id].fr,tool,ramt(i));
+   const I=skal(f)?kantKrop(f,i):null;if(I)L.push(I);tools[f.id]={tool,op,I:I&&kopi(I,flytMat([0,0,0]))};body=apply(body,tool,op);
+  }catch(e){}});
+ }finally{R.cs=cs0;R.skPolys=sk0;SKARP=før;}
+ // Kopier laves af det skarpe trin, så rundingen må vente, til de er på plads.
+ for(const I of L)if(I.kopi)for(const [k,i] of sidst)if(k.startsWith(I.fid+':'))sidst.set(k,Math.max(i,I.fra));
+ return {krop:L,sidst,gemt};
+}
+const trinOp=f=>f.type==='hole'?'cut':f.type==='text'?(f.mode==='emboss'?'join':'cut'):f.type==='pull'&&(!f.op||f.op==='auto')?(N(f.dist)>=0?'join':'cut'):(f.op||'cut');
+// Alle kopier i en række eller ring som flytninger.
+function kopiMat(f){
+ const ud=[];if(f.type==='pattern'){const nx=Math.max(1,Math.round(N(f.nx))),ny=Math.max(1,Math.round(N(f.ny)));if(nx*ny>400)return ud;for(let a=0;a<nx;a++)for(let b=0;b<ny;b++){if(!a&&!b)continue;const v=[0,0,0];v[{x:0,y:1,z:2}[f.a1||'x']]+=a*N(f.dx);v[{x:0,y:1,z:2}[f.a2||'y']]+=b*N(f.dy);ud.push(flytMat(v));}return ud;}
+ const n=Math.max(1,Math.round(N(f.count)));if(n>400)return ud;const ang=N(f.angle)||360,step=Math.abs(Math.abs(ang)-360)<1e-6?ang/n:ang/Math.max(1,n-1),c=f.axis==='x'?[0,N(f.cx),N(f.cy)]:f.axis==='y'?[N(f.cx),0,N(f.cy)]:[N(f.cx),N(f.cy),0];for(let k=1;k<n;k++)ud.push(drejMat(f.axis||'z',step*k,c));return ud;
+}
+// Hvilke kanter venter? → Map til SKARP
+function ventende(S){const M=new Map();if(!S)return null;for(const k of S.sidst.keys()){const j=k.indexOf(':'),fid=k.slice(0,j),h=k.slice(j+1);let m=M.get(fid);if(!m)M.set(fid,m={top:false,bot:false,cr:new Set()});if(h[0]==='c')m.cr.add(h.slice(2));else m[h]=true;}return M.size?M:null;}
+
+// Runder profilens hjørner dér, hvor de er endt.
+function csMedHjørner(cs,H,warn){
+ if(!H.length)return cs;const ud=[];
+ for(const pl of cs.toPolygons()){const rads=pl.map(()=>0),kinds=[];let n=0;pl.forEach((q,i)=>{const c=H.find(c=>Math.hypot(c.pt[0]-q[0],c.pt[1]-q[1])<0.03);if(c&&!rads.some((r,j)=>r&&Math.hypot(pl[j][0]-q[0],pl[j][1]-q[1])<0.05)){rads[i]=c.r;kinds[i]=c.t;n++;}});ud.push(n?roundPoly(pl,rads,kinds,warn):pl);}
+ return G(new W.CrossSection(ud,'NonZero'));
+}
+// Retningen væk fra materialet i et hjørne.
+function udad(cs,p){for(const pl of cs.toPolygons()){const i=pl.findIndex(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<0.03);if(i<0)continue;const a=pl[(i-1+pl.length)%pl.length],b=pl[(i+1)%pl.length],x=v3.norm([a[0]-p[0],a[1]-p[1],0]),y=v3.norm([b[0]-p[0],b[1]-p[1],0]);return v3.norm([-x[0]-y[0],-x[1]-y[1],0]);}return [0,0,0];}
+// De stykker af omridset, hvor der sidder noget andet lige udenfor (fx en ribbe). Her er der ingen fri kant at runde.
+function dækkede(cs,naboer,r,fri){
+ const N2=naboer.toPolygons(),ud=[];const ind=p=>{let c=false;for(const q of N2)if(inPoly(q,p))c=!c;return c;};
+ for(const pl of cs.toPolygons()){const n=pl.length,nr=pl.map((a,i)=>{const b=pl[(i+1)%n],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return [-(b[1]-a[1])/l,(b[0]-a[0])/l];});
+  const mit=pl.map((_,i)=>{const p=nr[(i-1+n)%n],c=nr[i],d=Math.max(0.2,1+p[0]*c[0]+p[1]*c[1]);return [(p[0]+c[0])/d,(p[1]+c[1])/d];});
+  for(let i=0;i<n;i++){const a=pl[i],b=pl[(i+1)%n],k=nr[i],A=[a[0]-k[0]*0.05,a[1]-k[1]*0.05],B=[b[0]-k[0]*0.05,b[1]-k[1]*0.05],dx=B[0]-A[0],dy=B[1]-A[1],T=[0,1];if(dx*dx+dy*dy<1e-10)continue;
+   for(const q of N2)for(let j=0;j<q.length;j++){const c=q[j],e=q[(j+1)%q.length],ex=e[0]-c[0],ey=e[1]-c[1],den=dx*ey-dy*ex;if(Math.abs(den)<1e-12)continue;const t=((c[0]-A[0])*ey-(c[1]-A[1])*ex)/den,s=((c[0]-A[0])*dy-(c[1]-A[1])*dx)/den;if(t>0&&t<1&&s>=0&&s<=1)T.push(t);}
+   T.sort((x,y)=>x-y);for(let j=1;j<T.length;j++){const s=T[j-1],e=T[j];if(e-s<1e-6)continue;const m=(s+e)/2;if(ind([A[0]+dx*m,A[1]+dy*m])!==fri)continue;
+    const P=(t,w)=>[a[0]+(b[0]-a[0])*t+w*(mit[i][0]*(1-t)+mit[(i+1)%n][0]*t),a[1]+(b[1]-a[1])*t+w*(mit[i][1]*(1-t)+mit[(i+1)%n][1]*t)];ud.push(G(W.CrossSection.hull([[P(s,-0.1),P(e,-0.1),P(e,r*1.03),P(s,r*1.03)]])));}}}
+ return ud.length?G(W.CrossSection.union(ud)):null;
+}
+/* Runder de kanter, der har ventet til og med trin i. fejl(fid,kant,tekst) kaldes, når målet ikke kan lade sig gøre. */
+function rundVentende(body,S,i,fejl,ud){
+ const L=[];for(const I of S.krop){
+  if(I.fra>i||(I.spejl>=0&&[...S.sidst].every(([k,l])=>!k.startsWith(I.fid+':')||l<I.spejl)))continue;
+  const nu=k=>S.sidst.get(I.fid+':'+k)===i,H=I.C.filter(c=>c.r>0),kant=['top','bot'].filter(s=>I.m[s]&&nu(s)),hj=H.filter(c=>nu('c:'+c.k));if(kant.length||hj.length)L.push({I,H,kant,hj});}
+ if(!L.length)return body;
+ for(const {I,hj} of L){if(!hj.length)continue;let m=tilLokal(I,body);const nn=I.s>0;
+  for(const c of hj){const e=I.top[0],w=[],rd=csMedHjørner(e.cs,[c],w),af=G(e.cs.subtract(rd)),til=G(rd.subtract(e.cs)),tæt=q=>G(q.offset(0.05,'Miter',2));if(ud)ud.push({I,c});if(w.length)fejl(I.fid,'c:'+c.k,'Hjørnet kan ikke få '+fmt(c.r,2)+' mm');
+   if(af.area()>1e-4){const K=søjle(G(G(G(e.cs.offset(0.02,'Miter',2)).subtract(rd)).intersect(tæt(af))),c.z0-(nn?0.02:0),c.z1+(nn?0.02:0)),v=udad(e.cs,c.pt);
+    if(iCS(G(m.slice((c.z0+c.z1)/2)),[c.pt[0]+v[0]*0.08,c.pt[1]+v[1]*0.08])!==nn)m=nn?G(m.subtract(K)):G(m.add(K));}
+   if(til.area()>1e-4){const K=søjle(G(tæt(til).intersect(rd)),c.z0,c.z1);m=nn?G(m.add(K)):G(m.subtract(K));}}
+  body=G(m.transform(frameMat(I)));}
+ // Alle kanter måles på emnet, som det ser ud, før den første bliver rundet.
+ const K=[];for(const {I,H,kant} of L){if(!kant.length)continue;const m=tilLokal(I,body),nn=I.s>0;
+  for(const sd of kant)for(const e of I[sd]){const mod=I.m[sd],r=mod.r,sg=sd==='top'?1:-1,cs=csMedHjørner(e.cs,H);let rk;
+   try{rk=roundedExtrude(cs,r+1,{[sd]:mod});}catch(x){fejl(I.fid,sd,String(x&&x.message||x));continue;}
+   // Den runde form er 1 mm længere end det, der skæres af. Ellers kan der opstå et papirtyndt snit tværs gennem emnet.
+   const a=sg>0?e.z-r-1:e.z,lo=sg>0?e.z-r:e.z-0.02,hi=sg>0?e.z+0.02:e.z+r;let k=G(søjle(G(cs.offset(0.02,'Miter',2)),lo,hi).subtract(G(rk.translate([0,0,a]))));
+   if(e.fp)k=G(k.intersect(søjle(e.fp,lo-1,hi+1)));
+   const væk=[],dk=dækkede(cs,G(m.slice(e.z-sg*r/2)),r,nn);if(dk)væk.push(dk);
+   if(nn){const over=G(G(m.slice(e.z+sg*0.03)).intersect(G(cs.offset(0.1,'Miter',2))));if(over.area()>0.01)væk.push(over);}
+   if(væk.length)k=G(k.subtract(søjle(væk.length>1?G(væk[0].add(væk[1])):væk[0],lo-1,hi+1)));
+   if(ud)ud.push({I,sd,e,cs,mod,væk});if(!k.isEmpty())K.push([G(k.transform(frameMat(I))),nn]);}}
+ for(const [k,nn] of K)body=nn?G(body.subtract(k)):G(body.add(k));
+ return K.length?G(body.simplify(2e-4)):body;
+}
+
 /* ---------- genopbygning ---------- */
 let rbT=0;
 function schedule(){clearTimeout(rbT);rbT=setTimeout(rebuild,40);}
@@ -808,13 +942,15 @@ function samlTrin(f,tool,op,body){
  const kasse=m=>{const b=m.boundingBox();return [...b.min,...b.max];},t={op},M={};if(tool){t.vol=tool.volume();t.bb=kasse(tool);M.t=maskeAf(tool);}
  if(body&&!body.isEmpty()){t.kvol=body.volume();t.kbb=kasse(body);M.k=maskeAf(body);}
  if(f.type==='text')t.txt=tekstBaner(f);if(f.type==='loft'){const s=loftSetup(f);t.loft={la:s.la,lb:s.lb,ba:s.ba,bb:s.bb,gA:s.gA,gB:s.gB,Pc:s.Pc};}
- FANG.trin[f.id]=t;FANG.maske[f.id]=M;
+ if(FANG.nu&&FANG.nu.length)t.rund=FANG.nu.map(({I,c,sd,e,cs,mod,væk})=>{const b={o:I.o,u:I.u,v:I.v,n:I.n};return c?{...b,pt:c.pt.slice(),z0:c.z0,z1:c.z1,r:c.r,t:c.t}:{...b,z:e.z,pl:cs.toPolygons(),fp:e.fp?e.fp.toPolygons():null,væk:væk.map(x=>x.toPolygons()),r:mod.r,t:mod.t};});
+ FANG.nu=null;FANG.trin[f.id]=t;FANG.maske[f.id]=M;
 }
 function rebuild(){
  if(!W)return;
  const t0=performance.now();
  const st={},cs={},refs={},tools={};let body=null,ghost=null;R.cs=cs;R.pull={};R.loftPath={};R.skPolys={};R.flade={};
  const end=endIdx();
+ const SP=sporKanter(false),kf={};SKARP=ventende(SP);const vent=(i,b)=>SKARP&&b?rundVentende(b,SP,i,(fid,s,t)=>{kf[fid+':'+s]=t;},FANG&&(FANG.nu=[])):b;
  P.features.forEach((f,i)=>{
   if(i>=end||f.off)return;
   try{
@@ -828,6 +964,7 @@ function rebuild(){
      const c=f.axis==='x'?[0,N(f.cx),N(f.cy)]:f.axis==='y'?[N(f.cx),0,N(f.cy)]:[N(f.cx),N(f.cy),0];
      for(let k=1;k<n;k++)copies.push(G(G(G(t.tool.translate(c.map(v=>-v))).rotate(axisRot(f.axis,step*k))).translate(c)));}
     const før=body;let u=null;for(const c of copies){body=apply(body,c,t.op);u=u?G(u.add(c)):c;}
+    body=vent(i,body);
     if(f.id===sel)ghost=skygge(før,u,t.op);if(FANG)samlTrin(f,null,t.op,body);
     st[f.id]='ok';return;
    }
@@ -840,14 +977,15 @@ function rebuild(){
     const nyt=f.id===sel?G(mm.subtract(body)):null;body=G(body.add(mm));if(nyt)ghost=nyt;if(FANG)samlTrin(f,null,'join',body);st[f.id]='ok';return;
    }
    if(f.id===sel&&f.frame&&!f.wrap&&body&&(f.type==='hole'||f.type==='text'))try{R.flade[f.id]=fladeMål(body,f)}catch(e){}
-   const tool=makeTool(f,body);if(!tool)throw new Error('Ukendt trin');
+   const tool=SP&&SP.gemt[f.id]||makeTool(f,body);if(!tool)throw new Error('Ukendt trin');
    tools[f.id]={tool,op:f.type==='text'?(f.mode==='emboss'?'join':'cut'):f.type==='pull'&&(!f.op||f.op==='auto')?(N(f.dist)>=0?'join':'cut'):(f.op||'cut')};
    if(f.type==='hole'){tools[f.id].op='cut';if(!body)throw new Error('Der er ikke noget at bore i endnu');}
-   const before=body;body=apply(body,tool,tools[f.id].op);
+   const before=body;body=vent(i,apply(body,tool,tools[f.id].op));
    if(f.id===sel)ghost=skygge(before,tool,tools[f.id].op);if(FANG&&(body||before))samlTrin(f,tool,tools[f.id].op,body);
    st[f.id]=(tools[f.id].op!=='join'&&!before)?'Der er ikke noget emne at skære i endnu':'ok';
   }catch(e){st[f.id]=String(e&&e.message||e);}
  });
+ if(FANG)FANG.vent=SKARP;SKARP=null;for(const k in kf){const [fid,side]=k.split(':'),s=side==='top'?'top':'bottom';if(side==='c')continue;P.features.forEach((x,i)=>{if(i<end&&!x.off&&x.type==='fillet'&&x.ref===fid&&x[s])st[x.id]=kf[k];});}R.kf=kf;
  R.st=st;R.refs=refs;
  // En tegning, der er brugt i et senere trin, skjules af sig selv (øjet i listen bestemmer, hvis det er brugt).
  const brugt=new Set();P.features.forEach((f,i)=>{if(i>=end||f.off)return;if(f.sketch)brugt.add(f.sketch);if(f.type==='loft'){brugt.add(f.a);brugt.add(f.b);}});R.brugt=brugt;
@@ -1150,6 +1288,7 @@ function featLocal(f){
  return null;
 }
 function cornerList(L){ // [{pi,ci,pt}] for et feature
+ if(L.C)return L.C;
  if(L.f.type==='box'){const w=Math.abs(N(L.f.w)),d=Math.abs(N(L.f.d));return cornerPts({type:'rect',x:L.loops[0][0][0]+w/2,y:L.loops[0][0][1]+d/2,w,h:d,a:0}).map((pt,ci)=>({pi:-1,ci,pt}));}
  if(L.f.type==='extrude'){const out=[];(L.owner.profiles||[]).forEach((p,pi)=>{const c=cornerPts(p);if(c&&c.length>=3)c.forEach((pt,ci)=>out.push({pi,ci,pt}));});return out;}
  return [];
@@ -1335,7 +1474,16 @@ function gvalSæt(ok){const h=GZ.h.find(x=>x.felt);if(!h)return;const v=parseTal
 /* ---------- kanter: afrund og affas ---------- */
 const CM={on:false,kind:'round',r:3,picks:[],failed:[],base:null,L:null,mesh:null,valg:'skarp',max:0};
 const emG=new THREE.Group();scene.add(emG);
-function emFeatures(){const end=endIdx();return P.features.filter((f,i)=>i<end&&!f.off&&R.st[f.id]==='ok'&&FILLETABLE.includes(f.type)).map(featLocal).filter(Boolean).map(L=>{L.sider=['top','bot'].filter(s=>sideOk(L,s));return L;});}
+function emFeatures(){const end=endIdx();return P.features.filter((f,i)=>i<end&&!f.off&&R.st[f.id]==='ok'&&FILLETABLE.includes(f.type)).map(featLocal).filter(Boolean).map(kantSpor()).map(L=>{L.sider=['top','bot'].filter(s=>sideOk(L,s));return L;});}
+ // Er der trukket i en flade efter trinnet, sidder dets kanter et andet sted. Her findes de, hvor de er nu.
+function kantSpor(){
+ let S=null;try{S=sporKanter(true);}catch(e){}const M=new Map();
+ if(S)for(const I of S.krop){if(I.kopi||I.spejl>=0)continue;const E={};for(const s of ['top','bot'])E[s]=I[s].map(e=>{const pl=e.cs.toPolygons(),fp=e.fp&&e.fp.toPolygons(),i=p=>{let c=false;for(const q of fp)if(inPoly(q,p))c=!c;return c;};
+   if(!fp)return {z:e.z,pl,l:pl.map(q=>[...q,q[0]])};const l=[];for(const q of pl){let k=null;for(let j=0;j<q.length;j++){const a=q[j],b=q[(j+1)%q.length];if(i([(a[0]+b[0])/2,(a[1]+b[1])/2])){if(!k)l.push(k=[a]);k.push(b);}else k=null;}}return {z:e.z,pl,l};}).filter(e=>e.l.length);
+  M.set(I.fid,{E,z0:E.bot.length?E.bot[0].z:I.bot[0].z,z1:E.top.length?E.top[E.top.length-1].z:I.top[0].z,C:I.C.map(c=>({pi:+c.k.split(':')[0],ci:+c.k.split(':')[1],pt:c.pt,z0:c.z0,z1:c.z1})),loops:I.top[0].cs.toPolygons(),toW:(x,y,z)=>[0,1,2].map(i=>I.o[i]+I.u[i]*x+I.v[i]*y+I.n[i]*z),toL:p=>lok(I,p)});}
+ if(S)gc();
+ return L=>{const m=M.get(L.f.id);return Object.assign(L,m||{E:{top:[{z:L.z1,l:L.loops.map(q=>[...q,q[0]])}],bot:[{z:L.z0,l:L.loops.map(q=>[...q,q[0]])}]}});};
+}
 const sideZ=(L,s)=>s==='top'?L.z1:L.z0,sideNavn=s=>s==='top'?'top':'bottom';
 // På et trin, der skærer væk, kan kun lommens bund få runde kanter – ikke selve åbningen.
 function sideOk(L,s){if(!L.cut)return true;if(L.f.ext==='all'||!bodyMesh)return false;const z=sideZ(L,s),sg=s==='top'?1:-1,pl=L.loops.find(p=>area2(p)>0);if(!pl)return false;
@@ -1346,14 +1494,13 @@ function kantVed(e,LL,mesh,px){
  if(!mesh||!LL)return null;const pt=ndc(e);let h=null;for(const [dx,dy] of [[0,0],[5,0],[-5,0],[0,5],[0,-5]]){ray.setFromCamera(new THREE.Vector2(pt.x+dx*2/vw,pt.y+dy*2/vh),camera);h=ray.intersectObject(mesh,false).find(x=>!SEC.on||clip.distanceToPoint(x.point)>=0);if(h)break;}
  if(!h)return null;const p=h.point.toArray(),tol=px*mmPrPx(h.point);let best=null;const tag=(sc,key)=>{if(!best||sc<best.sc)best={sc,key};};
  for(const L of LL){const q=L.toL(p);
-  if(q[2]>L.z0-tol&&q[2]<L.z1+tol)for(const c of cornerList(L)){const pr=L.f.type==='box'?L.f:L.owner.profiles[c.pi],cr=pr.cr&&N(pr.cr[c.ci])||0,d=Math.hypot(q[0]-c.pt[0],q[1]-c.pt[1]);if(d<tol+cr*0.55)tag(Math.max(0,d-cr*0.55)*0.9,'c:'+L.f.id+':'+c.pi+':'+c.ci);}
-  let bd=Infinity;for(const pl of L.loops)for(let i=0;i<pl.length;i++)bd=Math.min(bd,segDist(q,pl[i],pl[(i+1)%pl.length]));
-  for(const s of L.sider){const r=harKant(L.f.id,s)*0.6,dz=Math.abs(q[2]-sideZ(L,s));if(bd<tol+r&&dz<tol+r)tag(Math.max(0,Math.max(dz,bd)-r),'e:'+L.f.id+':'+s);}}
+  for(const c of cornerList(L)){if(q[2]<(c.z0??L.z0)-tol||q[2]>(c.z1??L.z1)+tol)continue;const pr=L.f.type==='box'?L.f:L.owner.profiles[c.pi],cr=pr.cr&&N(pr.cr[c.ci])||0,d=Math.hypot(q[0]-c.pt[0],q[1]-c.pt[1]);if(d<tol+cr*0.55)tag(Math.max(0,d-cr*0.55)*0.9,'c:'+L.f.id+':'+c.pi+':'+c.ci);}
+  for(const s of L.sider)for(const e of L.E[s]){let bd=Infinity;for(const l of e.l)for(let i=1;i<l.length;i++)bd=Math.min(bd,segDist(q,l[i-1],l[i]));const r=harKant(L.f.id,s)*0.6,dz=Math.abs(q[2]-e.z);if(bd<tol+r&&dz<tol+r)tag(Math.max(0,Math.max(dz,bd)-r),'e:'+L.f.id+':'+s);}}
  return best&&best.key;
 }
 function kantLinjer(key,LL){const [t,fid,a,b]=key.split(':'),L=(LL||[]).find(x=>x.f.id===fid);if(!L)return [];
- if(t==='c'){const c=cornerList(L).find(x=>x.pi===+a&&x.ci===+b);return c?[[L.toW(c.pt[0],c.pt[1],L.z0),L.toW(c.pt[0],c.pt[1],L.z1)]]:[];}
- return L.loops.map(pl=>[...pl,pl[0]].map(q=>L.toW(q[0],q[1],sideZ(L,a))));}
+ if(t==='c'){const c=cornerList(L).find(x=>x.pi===+a&&x.ci===+b);return c?[[L.toW(c.pt[0],c.pt[1],c.z0??L.z0),L.toW(c.pt[0],c.pt[1],c.z1??L.z1)]]:[];}
+ return L.E[a].flatMap(e=>e.l.map(l=>l.map(q=>L.toW(q[0],q[1],e.z))));}
 function emTarget(key){const [t,fid,a,b]=key.split(':'),f=feat(fid);if(!f)return null;if(t==='c'){const pr=f.type==='box'?f:(feat(f.sketch)||{profiles:[]}).profiles[+a];return pr?{t,f,pr,ci:+b}:null;}return {t,f,side:a};}
 function emName(key){const T=emTarget(key);if(!T)return '';return T.t==='c'?`hjørne ${T.ci+1} på ${T.f.name}`:`${T.side==='top'?'top':'bund'} på ${T.f.name}`;}
 function kantStart(kind,key){
@@ -1372,14 +1519,20 @@ function kantVis(tegn=true){
  for(const k of CM.picks){const T=emTarget(k);if(!T||T.t!=='c'||!(r>0))continue;const b=T.f.type==='box',t=b?{type:'rect',x:0,y:0,w:T.f.w,h:T.f.d,r:0,a:0,cr:T.f.cr,ct:T.f.ct}:T.pr;profileCS(t);const w=CRW.get(t);if(w&&w.includes(T.ci))ej(k);}
  if(CM.valg==='skarp')for(const k of CM.failed){const T=emTarget(k);delete T.pr.cr[T.ci];delete T.pr.ct[T.ci];}
  for(const k of CM.picks){const T=emTarget(k);if(!T||T.t!=='e')continue;const sd=sideNavn(T.side);P.features.forEach(x=>{if(x.type==='fillet'&&x.ref===T.f.id)x[sd]=false;});if(!(r>0))continue;
-  let q=r;const mx=kantMax(T.f);if(r>mx+1e-6){ej(k);if(CM.valg==='skarp'||mx<0.05)continue;q=mx;}
+  let q=r;const mx=kantMax(T.f,T.side);if(r>mx+1e-6){ej(k);if(CM.valg==='skarp'||mx<0.05)continue;q=mx;}
   let ff=P.features.find(x=>x.type==='fillet'&&x.em&&x.ref===T.f.id&&x.kind===CM.kind&&N(x.size)===q);
   if(!ff){const i=P.features.findIndex(x=>x.id===T.f.id);let j=i+1;while(P.features[j]&&P.features[j].type==='fillet'&&P.features[j].ref===T.f.id)j++;ff={id:uid(),type:'fillet',name:'Kanter på '+T.f.name,ref:T.f.id,kind:CM.kind,size:q,top:false,bottom:false,vertical:false,em:true};P.features.splice(j,0,ff);if(P.rollback!=null)P.rollback++;}
   ff[sd]=true;}
- const væk=P.features.filter(x=>x.type==='fillet'&&x.em&&!x.top&&!x.bottom&&!x.vertical);if(væk.length){P.features=P.features.filter(x=>!væk.includes(x));if(P.rollback!=null)P.rollback=Math.max(0,P.rollback-væk.length);}
- gc();rebuild();drawEM();if(tegn)renderPanel();updateStatus();renderRibbon();updateGizmo();
+ const ryd=()=>{const væk=x=>x.type==='fillet'&&x.em&&!x.top&&!x.bottom&&!x.vertical;if(P.rollback!=null)P.rollback-=P.features.slice(0,P.rollback).filter(væk).length;P.features=P.features.filter(x=>!væk(x));};ryd();
+ gc();rebuild();
+ // En kant, der er flyttet af et træk, kan vise sig at være for smal. Den holdes skarp og vises rød.
+ const nej=CM.picks.filter(k=>{const [t,fid,...s]=k.split(':');return R.kf&&R.kf[fid+':'+(t==='c'?'c:':'')+s.join(':')];});
+ if(nej.length){for(const k of nej){if(!CM.failed.includes(k))ej(k);const T=emTarget(k);if(T.t==='c'){if(CM.valg==='skarp'){delete T.pr.cr[T.ci];delete T.pr.ct[T.ci];}}else P.features.forEach(x=>{if(x.type==='fillet'&&x.ref===T.f.id)x[sideNavn(T.side)]=false;});}ryd();rebuild();}
+ drawEM();if(tegn)renderPanel();updateStatus();renderRibbon();updateGizmo();
 }
-function kantMax(f){const L=featLocal(f);if(!L)return 0;let cs;if(f.type==='extrude')cs=sketchCS(feat(f.sketch).profiles||[]);else if(f.type==='box')cs=profileCS({type:'rect',x:0,y:0,w:f.w,h:f.d,r:0,a:0,cr:f.cr||{},ct:f.ct||{}});else{const r=Math.abs(N(f.d))/2;cs=G(W.CrossSection.circle(r,seg(r)));}
+function kantMax(f,side){const L=featLocal(f);if(!L)return 0;const M=CM.L&&CM.L.find(x=>x.f.id===f.id);
+ if(M&&side&&M.E[side].some(e=>e.pl)){const h=Math.abs(M.z1-M.z0);return Math.min(...M.E[side].map(e=>maxKant(G(new W.CrossSection(e.pl,'NonZero')),h)));}
+ let cs;if(f.type==='extrude')cs=sketchCS(feat(f.sketch).profiles||[]);else if(f.type==='box')cs=profileCS({type:'rect',x:0,y:0,w:f.w,h:f.d,r:0,a:0,cr:f.cr||{},ct:f.ct||{}});else{const r=Math.abs(N(f.d))/2;cs=G(W.CrossSection.circle(r,seg(r)));}
  const m=cs?maxKant(cs,L.z1-L.z0):0;return m;}
 function drawEM(){disposeGroup(emG);if(CM.on)for(const k of CM.picks)for(const l of kantLinjer(k,CM.L))emG.add(tyk(l,CM.failed.includes(k)?RØD:ACC,CM.failed.includes(k)?3.6:2.6));dirty();}
 function kantLuk(ok){if(!CM.on)return;const n=CM.picks.length,k=CM.kind,r=CM.r;CM.on=false;disposeGroup(emG);CM.mesh&&CM.mesh.geometry.dispose();CM.mesh=null;
@@ -2283,7 +2436,12 @@ function cadOpgave(){
  const k0=P.quality;FANG={trin:{},maske:{}};let info=null,maske=null;
  try{P.quality='high';rebuild();info=R.info;maske=lastMesh&&info&&{pos:lastMesh.pos.slice(),idx:lastMesh.idx.slice()};}finally{P.quality=k0;}
  const f=FANG;FANG=null;rebuild();const end=endIdx();
- return {features:JSON.parse(JSON.stringify(P.features.filter((x,i)=>i<end&&!x.off))),trin:f.trin,hent:(id,h)=>f.maske[id]&&f.maske[id][h],maske};
+ const F=JSON.parse(JSON.stringify(P.features.filter((x,i)=>i<end&&!x.off)));
+ // Kanter, der først rundes efter et træk, tages ud her. Trækkets trin fortæller, hvor de skal rundes.
+ if(f.vent)for(const [fid,v] of f.vent){for(const x of F)if(x.type==='fillet'&&x.ref===fid){if(v.top)x.top=false;if(v.bot)x.bottom=false;}
+  const x=F.find(q=>q.id===fid),uden=(cr,pi)=>{const c={...cr};for(const k in c)if(v.cr.has(pi+':'+k))delete c[k];return c;};
+  if(x&&x.type==='box'&&x.cr)x.cr=uden(x.cr,-1);if(x&&x.type==='extrude'&&v.cr.size){const sk=F.find(q=>q.id===x.sketch);if(sk)x.profiler=sk.profiles.map((p,pi)=>p.cr?{...p,cr:uden(p.cr,pi)}:p);}}
+ return {features:F,trin:f.trin,hent:(id,h)=>f.maske[id]&&f.maske[id][h],maske,info:info&&{vol:info.vol,bb:info.bb}};
 }
 let CADW=null,CADU=0;
 function cadTråd(){if(!CADW)CADW=new Worker('cad.js?v='+VERSION,{type:'module'});clearTimeout(CADU);CADU=setTimeout(cadStop,6e5);return CADW;}
@@ -2403,7 +2561,7 @@ $('fopen').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)læsFil
 
 /* ---------- start ---------- */
 async function start(){
- if(/[?&]debug\b/.test(location.search))window.__fv={get P(){return P},set P(v){P=v;last=JSON.stringify(P);},get R(){return R},get FS(){return FS},get sel(){return sel},CM,SK,GZ,MS,PICK,SET,VIEWS,run,view,rebuild:()=>{rebuild();renderPanel();renderRibbon();},billede,grupper,make3MF,get lastMesh(){return lastMesh},cadOpgave,SKAB,toPX,proj:(x,y,z)=>{const s=skærm([x,y,z]),r=cv.getBoundingClientRect();return [r.left+s[0],r.top+s[1]];}};
+ if(/[?&]debug\b/.test(location.search))window.__fv={get P(){return P},set P(v){P=v;last=JSON.stringify(P);},get R(){return R},get FS(){return FS},get sel(){return sel},CM,SK,GZ,MS,PICK,SET,VIEWS,run,view,rebuild:()=>{rebuild();renderPanel();renderRibbon();},billede,grupper,make3MF,get lastMesh(){return lastMesh},cadOpgave,SKAB,get edgePts(){return edgePts||[]},kanter:()=>edgePts?edgePts.length/6:0,toPX,proj:(x,y,z)=>{const s=skærm([x,y,z]),r=cv.getBoundingClientRect();return [r.left+s[0],r.top+s[1]];}};
  bygRibbon();try{await document.fonts.load('600 44px Geist');}catch(e){}
  gitter.visible=SET.gitter;setTema();await handleLoginReturn();
  P=loadLocal();if(P&&(!P.id||!Array.isArray(P.features)))P=P.features?Object.assign(P,{id:newPid()}):null;
